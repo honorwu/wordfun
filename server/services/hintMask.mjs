@@ -48,7 +48,7 @@ export function createRoundTextMask(words, wordsByLesson = new Map()) {
     const { reviewed, automatic } = readContextPinyin(text.replaceAll(blank, blankAnswer));
     let contextIndex = 0;
     let offset = 0;
-    return text.split(/(〔　〕|\p{Script=Han}+)/u).map((part) => {
+    const renderedParts = text.split(/(〔　〕|\p{Script=Han}+)/u).map((part) => {
       if (!part) return "";
       const chars = Array.from(part);
       if (!/^\p{Script=Han}/u.test(part)) {
@@ -67,7 +67,15 @@ export function createRoundTextMask(words, wordsByLesson = new Map()) {
         offset += char.length;
         return answerChars.has(char) ? ` ${reading} ` : char;
       }).join("").trim().replace(/ +/gu, " ");
-    }).join("");
+    });
+    let result = "";
+    for (const piece of renderedParts) {
+      if (!piece) continue;
+      const needsSpace = (/[0-9A-Za-z]$/u.test(result) && /^[\p{Script=Latin}]/u.test(piece))
+        || (/[\p{Script=Latin}\p{Mark}]$/u.test(result) && /^[0-9A-Za-z]/u.test(piece));
+      result += needsSpace ? ` ${piece}` : piece;
+    }
+    return result;
   };
 }
 

@@ -162,17 +162,20 @@ export function StudentView({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("button, a, input, select, textarea, [contenteditable='true']")) return;
+      if (target?.closest("input, select, textarea, [contenteditable='true']")) return;
+
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        if (target?.closest("button, a")) target.blur();
+        moveActiveItem(event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (target?.closest("button, a")) return;
 
       if (event.code === "Space") {
         if (event.repeat) return;
         event.preventDefault();
         void startDoublePlayback(safeActiveItemIndex);
-        return;
-      }
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        event.preventDefault();
-        moveActiveItem(event.key === "ArrowLeft" ? -1 : 1);
         return;
       }
     };

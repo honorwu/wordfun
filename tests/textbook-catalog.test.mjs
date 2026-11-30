@@ -87,39 +87,97 @@ test("重建词库时按课文语境注音，区分同字的不同读法和轻�
       ["黄山奇石", "都", "dū"],
       ["难忘的泼水节", "铺成", "pū chéng"],
       ["难忘的泼水节", "盛", "chéng"],
-      ["狐假虎威", "一转", "yí zhuàn"],
+      ["狐假虎威", "一转", "yī zhuàn"],
       ["中国美食", "炸酱面", "zhá jiàng miàn"],
       ["枫树上的喜鹊", "教", "jiāo"],
-      ["我是一只小虫子", "一泡", "yì pāo"],
+      ["我是一只小虫子", "一泡", "yī pāo"],
       ["画杨桃", "教诲", "jiào huì"],
       ["雷雨", "哗", "huā"],
       ["大象的耳朵", "扇子", "shàn zi"],
-      ["青蛙卖泥塘", "滚倒", "gǔn dào"],
+      ["青蛙卖泥塘", "倒", "dào"],
       ["搭船的鸟", "啦", "la"],
       ["一个粗瓷大碗", "还", "huán"],
       ["赵州桥", "爪", "zhǎo"],
-      ["纸的发明", "不便", "bú biàn"],
+      ["纸的发明", "不便", "bù biàn"],
       ["火烧云", "模糊", "mó hu"],
       ["慢性子裁缝和急性子顾客", "卷", "juǎn"],
       ["慢性子裁缝和急性子顾客", "夹起", "jiā qǐ"],
+      ["慢性子裁缝和急性子顾客", "裁缝", "cái feng"],
       ["漏", "旋风", "xuàn fēng"],
       ["枣核", "涨得", "zhàng de"],
       ["语文园地八", "呕吐", "ǒu tù"],
       ["牛和鹅", "吁", "yū"],
       ["一只窝囊的大老虎", "露", "lòu"],
+      ["曹冲称象", "多重", "duō zhòng"],
+      ["葡萄沟", "钉着", "dìng zhe"],
+      ["陀螺", "钉上", "dìng shàng"],
+      ["雷锋叔叔，你在哪里", "背着", "bēi zhe"],
+      ["不懂就要问", "挨打", "ái dǎ"],
+      ["语文园地二", "挨揍", "ái zòu"],
+      ["铺满金色巴掌的水泥道", "铺到", "pū dào"],
+      ["卖火柴的小女孩", "卷", "juǎn"],
+      ["方帽子店", "一溜烟", "yī liù yān"],
+      ["方帽子店", "玻璃", "bō li"],
+      ["观潮", "风号浪吼", "fēng háo làng hǒu"],
+      ["我要的是葫芦", "慢慢地", "màn màn de"],
+      ["大象的耳朵", "慢慢地", "màn màn de"],
+      ["语文园地四", "毽子", "jiàn zi"],
+      ["语文园地八", "钩子", "gōu zi"],
+      ["语文园地八", "铲子", "chǎn zi"],
+      ["那一定会很好", "锯子", "jù zi"],
+      ["那一定会很好", "斧子", "fǔ zi"],
+      ["一个粗瓷大碗", "缸子", "gāng zi"],
+      ["语文园地七", "骆驼", "luò tuo"],
+      ["玲玲的画", "并不", "bìng bù"],
+      ["千人糕", "的确", "dí què"],
+      ["秦兵马俑", "身着", "shēn zhuó"],
+      ["坐井观天", "哪", "na"],
     ]) {
       assert.equal(questions.find((word) => word.lessonTitle === lessonTitle && word.text === text)?.pinyin, pinyin, `${lessonTitle} · ${text}`);
     }
+    // 确认已修正假词与损坏语境
+    for (const badWord of ["省三", "滚倒", "把握住", "手握着", "只闻", "南昌售", "它的"]) {
+      assert.equal(questions.find((word) => word.text === badWord), undefined, `不应残留错切词：${badWord}`);
+    }
+    assert.equal(questions.find((word) => word.lessonTitle === "富饶的西沙群岛" && word.text === "海南省")?.pinyin, "hǎi nán shěng");
+    assert.equal(questions.find((word) => word.lessonTitle === "父亲、树林和鸟" && word.text === "闻到")?.pinyin, "wén dào");
+    assert.equal(questions.find((word) => word.lessonTitle === "青蛙卖泥塘" && word.text === "缺")?.pinyin, "quē");
+    assert.equal(questions.find((word) => word.lessonTitle === "风娃娃" && word.text === "摇摇摆摆")?.pinyin, "yáo yáo bǎi bǎi");
+    assert.equal(questions.find((word) => word.lessonTitle === "我是一只小虫子" && word.text === "摇摇晃晃")?.pinyin, "yáo yáo huàng huàng");
+    assert.equal(questions.find((word) => word.lessonTitle === "秋天的雨" && word.text === "一枚枚")?.pinyin, "yī méi méi");
+    assert.equal(questions.find((word) => word.lessonTitle === "枫树上的喜鹊" && word.text === "便是")?.textbookHint, "我知道，这〔　〕拼音字母 a、o、e。");
+    assert.match(questions.find((word) => word.lessonTitle === "一只窝囊的大老虎" && word.text === "亏得")?.textbookHint ?? "", /个小窟窿/u);
+    assert.match(questions.find((word) => word.lessonTitle === "大自然的声音" && word.text === "叽叽喳喳")?.textbookHint ?? "", /听听树上〔　〕的鸟叫/u);
+    assert.equal(questions.find((word) => word.lessonTitle === "大自然的声音" && word.text === "叽叽喳喳")?.pinyin, "jī jī zhā zhā");
+    assert.match(questions.find((word) => word.lessonTitle === "大自然的声音" && word.text === "虫鸣")?.textbookHint ?? "", /^走在公园里，听听树上叽叽喳喳的鸟叫/u);
+    // 全库字词题“一/不”统一标原调，不出现悬空变调
+    for (const word of questions) {
+      if (word.poem) continue;
+      const chars = hanChars(word.text);
+      const syllables = word.pinyin.trim().split(/\s+/u);
+      chars.forEach((char, idx) => {
+        if (char === "一") assert.doesNotMatch(syllables[idx], /^(yí|yì)$/u, `${word.lessonTitle} · ${word.text}`);
+        if (char === "不") assert.notEqual(syllables[idx], "bú", `${word.lessonTitle} · ${word.text}`);
+      });
+    }
     for (const [title, text, pinyin] of [
+      ["敕勒歌", "天似穹庐，笼盖四野。", "tiān sì qióng lú lǒng gài sì yě"],
+      ["敕勒歌", "风吹草低见牛羊。", "fēng chuī cǎo dī xiàn niú yáng"],
       ["夜书所见", "知有儿童挑促织，", "zhī yǒu ér tóng tiǎo cù zhī"],
       ["早发白帝城", "千里江陵一日还。", "qiān lǐ jiāng líng yí rì huán"],
+      ["九月九日忆山东兄弟", "独在异乡为异客，", "dú zài yì xiāng wéi yì kè"],
+      ["暮江吟", "一道残阳铺水中，", "yí dào cán yáng pū shuǐ zhōng"],
+      ["题西林壁", "只缘身在此山中。", "zhǐ yuán shēn zài cǐ shān zhōng"],
       ["出塞", "但使龙城飞将在，", "dàn shǐ lóng chéng fēi jiàng zài"],
+      ["出塞", "不教胡马度阴山。", "bù jiāo hú mǎ dù yīn shān"],
+      ["夏日绝句", "死亦为鬼雄。", "sǐ yì wéi guǐ xióng"],
       ["凉州词", "欲饮琵琶马上催。", "yù yǐn pí pá mǎ shàng cuī"],
       ["雪梅", "梅雪争春未肯降，", "méi xuě zhēng chūn wèi kěn xiáng"],
     ]) {
       const poem = questions.find((word) => word.poem?.title === title).poem;
       assert.equal(poem.lines.find((line) => line.text === text)?.pinyin, pinyin, title);
     }
+    assert.equal(questions.find((word) => word.poem?.title === "晓出净慈寺送林子方").poem.titlePinyin, "xiǎo chū jìng cí sì sòng lín zǐ fāng");
   } finally { db.close(); }
 });
 
@@ -127,20 +185,24 @@ test("遮字按当前语境和教材版本取音，播音按题目拼音区分�
   const round = [{ text: "教", lessonId: "另一课", pinyin: "jiào" }];
   const mask = createRoundTextMask(round);
   assert.equal(mask("老师教小鲤鱼捕食，教师认真示范。", "当课"), "老师 jiāo 小鲤鱼捕食，jiào 师认真示范。");
-  const thirdGrade = { text: "一溜烟", pinyin: "yì liū yān", lessonId: "三下" };
-  const fourthGrade = { text: "一溜烟", pinyin: "yī liù yān", lessonId: "四上" };
-  const versionedMask = createRoundTextMask([thirdGrade], new Map([[fourthGrade.lessonId, [fourthGrade]]]));
-  assert.equal(versionedMask("一溜烟似的跑了。", thirdGrade.lessonId), "yì liū yān 似的跑了。");
-  assert.equal(versionedMask("一溜烟似的跑了。", fourthGrade.lessonId), "yī liù yān 似的跑了。");
+  const versionA = { text: "暖和", pinyin: "nuǎn huo", lessonId: "版本甲" };
+  const versionB = { text: "暖和", pinyin: "nuǎn hé", lessonId: "版本乙" };
+  const versionedMask = createRoundTextMask([versionA], new Map([[versionB.lessonId, [versionB]]]));
+  assert.equal(versionedMask("屋里暖和多了。", versionA.lessonId), "屋里 nuǎn huo 多了。");
+  assert.equal(versionedMask("屋里暖和多了。", versionB.lessonId), "屋里 nuǎn hé 多了。");
+  const digitMask = createRoundTextMask([{ text: "年", pinyin: "nián", lessonId: "课次" }]);
+  assert.equal(digitMask("1947年1月12日，1961年的泼水节！", "课次"), "1947 nián 1月12日，1961 nián 的泼水节！");
 
   assert.equal(speechTextForWord({ text: "教", pinyin: "jiāo" }), "浇");
   assert.equal(speechTextForWord({ text: "教", pinyin: "jiào" }), "教");
   assert.equal(speechTextForWord({ text: "圈", pinyin: "juàn" }), "绢");
   assert.equal(speechTextForWord({ text: "圈", pinyin: "quān" }), "圈");
   assert.equal(speechTextForWord({ text: "盛", pinyin: "chéng" }), "成");
+  assert.equal(speechTextForWord({ text: "倒", pinyin: "dào" }), "到");
   assert.equal(speechTextForWord({ text: "喷", pinyin: "pèn", textbookHint: "〔　〕香的烤鹅" }), "喷香");
   assert.equal(speechTextForWord({ text: "哇", pinyin: "wa", textbookHint: "小蝌蚪游〔　〕游。" }), "游哇游");
   assert.equal(speechTextForWord({ text: "哇", pinyin: "wa", textbookHint: "红叶飘〔　〕飘〔　〕。" }), "飘哇飘哇");
+  assert.equal(speechTextForWord({ text: "哪", pinyin: "na", textbookHint: "天无边无际，大得很〔　〕！”" }), "大得很哪");
 });
 
 test("当课和历史用拼音遮住语境中的本轮答案字，保留 SQLite 保存的原提示", () => {
@@ -239,7 +301,7 @@ test("牛和鹅的语境遮住所有本轮答案字，保留原挖空", () => {
     assert.deepEqual(goose.chars, ["鹅"]);
     assert.equal(createRoundTextMask(words)(lesson.title, lesson.id), "牛和 é");
     const gooseContexts = words.filter(({ textbookHint }) => textbookHint.includes("鹅"));
-    assert.deepEqual(gooseContexts.map(({ text }) => text), ["助威", "纷纷", "竖起", "竟", "胸", "把握住", "酒瓶"]);
+    assert.deepEqual(gooseContexts.map(({ text }) => text), ["助威", "纷纷", "竖起", "竟", "胸", "握住", "酒瓶"]);
     assert.ok(gooseContexts.every(({ id }) => !hints.get(id).includes("鹅")));
     assert.match(hints.get(byText.get("竖起").id), /〔　〕tóu 来/u);
     assert.match(hints.get(byText.get("酒瓶").id), /〔　〕zi 一样/u);

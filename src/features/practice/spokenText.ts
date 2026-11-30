@@ -10,10 +10,10 @@ const homophones = new Map([
   ["盛 chéng", "成"],
   ["扎 zā", "匝"],
   ["结 jiē", "接"],
-  ["一泡 yì pāo", "一抛"],
+  ["一泡 yī pāo", "一抛"],
   ["圈 juàn", "绢"],
   ["哗 huā", "花"],
-  ["滚倒 gǔn dào", "滚到"],
+  ["倒 dào", "到"],
   ["撒 sǎ", "洒"],
   ["待 dāi", "呆"],
   ["压 yà", "讶"],
@@ -30,6 +30,7 @@ const homophones = new Map([
 const contextualPhrases = new Map([
   ["喷 pèn", ["喷香"]],
   ["哇 wa", ["游哇游", "飘哇飘哇"]],
+  ["哪 na", ["大得很哪"]],
 ]);
 
 export function speechTextForWord({ text, pinyin, textbookHint }: Pick<DictationWord, "text" | "pinyin" | "textbookHint">) {

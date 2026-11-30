@@ -79,6 +79,7 @@ export function DictationCard({
           type="button"
           onClick={(event) => {
             event.stopPropagation();
+            event.currentTarget.blur();
             dictation.onActivate();
             dictation.onTogglePlayback();
           }}
@@ -90,6 +91,7 @@ export function DictationCard({
           type="button"
           onClick={(event) => {
             event.stopPropagation();
+            event.currentTarget.blur();
             dictation.onActivate();
             dictation.onShowPinyin();
           }}

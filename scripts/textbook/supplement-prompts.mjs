@@ -1,4 +1,4 @@
-import { readTextPinyin } from "../../server/services/contextPinyin.mjs";
+import { normalizeDictationPinyin, readTextPinyin } from "../../server/services/contextPinyin.mjs";
 
 const segmenter = new Intl.Segmenter("zh-Hans", { granularity: "word" });
 const verifiedPhrases = {
@@ -56,10 +56,23 @@ const verifiedExercises = {
   },
 };
 const pageContinuations = {
-  "二年级上册": { 刘胡兰: [[17, 21]], 玲玲的画: [[29, 33]] },
+  "二年级上册": {
+    妈妈睡了: [[21, 25]],
+    刘胡兰: [[17, 21]],
+    玲玲的画: [[29, 33]],
+    难忘的泼水节: [[21, 25]],
+  },
   "二年级下册": { 画杨桃: [[23, 25]] },
+  "三年级上册": {
+    在牛肚子里旅行: [[35, 39]],
+    大自然的声音: [[21, 25]],
+  },
   "三年级下册": { 枣核: [[31, 35]] },
-  "四年级上册": { 田忌赛马: [[33, 37]] },
+  "四年级上册": {
+    田忌赛马: [[33, 37]],
+    盘古开天地: [[23, 27]],
+    一只窝囊的大老虎: [[43, 47], [57, 61]],
+  },
 };
 const hanChars = (text) => text.match(/\p{Script=Han}/gu) ?? [];
 const completeSentence = /(?:[。！？]|……)[”’」』]?$/u;
@@ -107,13 +120,18 @@ const sourceExcerpts = (content, poems, rawTitle, pageBreaks) => {
       if (!/[，；：]$/u.test(first.text)) break;
     }
   }
+  const continuedFragments = new Set();
   for (const rows of pageBreaks) {
     if (!byRow.has(rows[0])) throw new Error(`《${rawTitle}》无法核对原文续页：${rows.join("、")}`);
     const count = joined.length;
-    addContinuation(byRow.get(rows[0]).at(-1), rows);
+    const first = byRow.get(rows[0]).at(-1);
+    const rest = rows.slice(1).map((row) => byRow.get(row)?.[0]);
+    addContinuation(first, rows);
     if (joined.length === count) throw new Error(`《${rawTitle}》无法核对原文续页：${rows.join("、")}`);
+    continuedFragments.add(first);
+    for (const part of rest) if (part) continuedFragments.add(part);
   }
-  return [...excerpts, ...joined, { text: rawTitle, rows: [1], kind: "教材篇名" }];
+  return [...excerpts.filter((excerpt) => !continuedFragments.has(excerpt)), ...joined, { text: rawTitle, rows: [1], kind: "教材篇名" }];
 };
 
 export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, words, poems }) => {
@@ -134,7 +152,7 @@ export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, 
     if ((bestByChar.get(char)?.rank ?? -Infinity) >= rank) return;
     const start = hanChars(text.slice(0, text.indexOf(word))).length;
     const length = hanChars(word).length;
-    const syllables = readTextPinyin(text).slice(start, start + length).join(" ");
+    const syllables = normalizeDictationPinyin(word, readTextPinyin(text).slice(start, start + length)).join(" ");
     if (!syllables || syllables.split(/\s+/u).length !== length) return;
     bestByChar.set(char, { char, word, pinyin: syllables, hint, source: text, rows, kind, rank });
   };
@@ -149,7 +167,7 @@ export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, 
     const source = excerpts.find((item) => item.text.includes(slot) && item.text.includes(char));
     if (!source) throw new Error(`${book}《${title}》无法核对教材选字练习：${char}`);
     const word = slot.replace("（　）", char);
-    const pronunciation = readTextPinyin(word).join(" ");
+    const pronunciation = normalizeDictationPinyin(word, readTextPinyin(word)).join(" ");
     for (const target of new Set(word)) {
       if (!uncovered.has(target)) continue;
       bestByChar.set(target, { char: target, word, pinyin: pronunciation, hint: null, source: source.text, rows: source.rows, kind: "教材选字练习", rank: 250 });
