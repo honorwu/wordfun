@@ -81,7 +81,7 @@ test("重建词库时按课文语境注音，区分同字的不同读法和轻�
     const questions = createCatalogService(db).questions();
     for (const [lessonTitle, text, pinyin] of [
       ["小蝌蚪找妈妈", "哇", "wa"],
-      ["植物妈妈有办法", "就得", "jiù děi"],
+      ["植物妈妈有办法", "得不到", "dé bù dào"],
       ["田家四季歌", "场", "cháng"],
       ["妈妈睡了", "粘", "zhān"],
       ["黄山奇石", "都", "dū"],
@@ -150,6 +150,21 @@ test("重建词库时按课文语境注音，区分同字的不同读法和轻�
     assert.match(questions.find((word) => word.lessonTitle === "大自然的声音" && word.text === "叽叽喳喳")?.textbookHint ?? "", /听听树上〔　〕的鸟叫/u);
     assert.equal(questions.find((word) => word.lessonTitle === "大自然的声音" && word.text === "叽叽喳喳")?.pinyin, "jī jī zhā zhā");
     assert.match(questions.find((word) => word.lessonTitle === "大自然的声音" && word.text === "虫鸣")?.textbookHint ?? "", /^走在公园里，听听树上叽叽喳喳的鸟叫/u);
+    // 同课补充题不应存在同音包含重叠（如 反动 ⊂ 反动派、撒 ⊂ 播撒）
+    const supplementsByLesson = Map.groupBy(questions.filter((word) => word.textbookExcerpt), (word) => word.lessonId);
+    for (const [, list] of supplementsByLesson) {
+      for (const shortWord of list) {
+        for (const longWord of list) {
+          if (shortWord === longWord || shortWord.text.length >= longWord.text.length) continue;
+          const pos = longWord.text.indexOf(shortWord.text);
+          if (pos < 0) continue;
+          const sSyls = shortWord.pinyin.split(/\s+/u);
+          const lSyls = longWord.pinyin.split(/\s+/u);
+          const sameSound = sSyls.every((syl, idx) => lSyls[pos + idx] === syl);
+          assert.equal(sameSound, false, `同课补充题包含重叠：${shortWord.lessonTitle} · ${shortWord.text} ⊂ ${longWord.text}`);
+        }
+      }
+    }
     // 全库字词题“一/不”统一标原调，不出现悬空变调
     for (const word of questions) {
       if (word.poem) continue;

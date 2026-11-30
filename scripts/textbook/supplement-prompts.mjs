@@ -134,7 +134,7 @@ const sourceExcerpts = (content, poems, rawTitle, pageBreaks) => {
   return [...excerpts.filter((excerpt) => !continuedFragments.has(excerpt)), ...joined, { text: rawTitle, rows: [1], kind: "教材篇名" }];
 };
 
-export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, words, poems }) => {
+export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, words, poems, futureChars = new Set() }) => {
   const covered = new Set(words.flatMap(({ text }) => hanChars(text)));
   const uncovered = new Set(chars.map(({ char }) => char).filter((char) => !covered.has(char)));
   if (!uncovered.size) return [];
@@ -147,8 +147,11 @@ export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, 
     const hint = hanChars(masked).length ? masked : null;
     if (word === char && !hint) return;
     const contextScore = kind === "课文原句" ? 30 : kind === "教材片段" ? 15 : 5;
+    const unlearnedPenalty = verifiedPhrase
+      ? 0
+      : hanChars(word).filter((c) => c !== char && futureChars.has(c)).length * 15;
     const rank = (verifiedPhrase ? 200 : word === char ? 0 : 100) + (hint ? contextScore : 0)
-      - word.length - Math.min(text.length, 180) / 1000;
+      - unlearnedPenalty - word.length - Math.min(text.length, 180) / 1000;
     if ((bestByChar.get(char)?.rank ?? -Infinity) >= rank) return;
     const start = hanChars(text.slice(0, text.indexOf(word))).length;
     const length = hanChars(word).length;

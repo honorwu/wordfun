@@ -130,19 +130,36 @@ export const readMaterials = (root) => {
       const lessonNumber = Number(metadata.get("篇目序号")?.match(/\d+/u)?.[0] ?? sequence);
       const id = stableId("textbook-lesson", grade, term, unit, title);
       sources.set(source, { content, grade, term });
-      lessons.push({ id, grade, term, unit, unitIndex, title, source, chars, words,
+      lessons.push({ id, grade, term, unit, unitIndex, title, source, chars, words, book, rawTitle, content,
         number: lessonNumber, sortOrder: Number(sequence), kind: grouped ? "classical_poetry" : garden ? "garden" : "regular",
         section: metadata.get("篇目类型"), poems: grouped ? poems : [],
-        supplementPrompts: grouped ? [] : buildSupplementPrompts({ book, title, rawTitle, content, chars, words, poems }) });
+        supplementPrompts: [] });
       if (!grouped) {
         for (const [index, poem] of poems.entries()) {
           lessons.push({ id: stableId("textbook-poem", id, poem.title), grade, term, unit, unitIndex, title: poem.title, source,
             chars: [], words: [], number: lessonNumber + (index + 1) / 100,
-            sortOrder: Number(sequence) + (index + 1) / 100, kind: "classical_poetry", section: "日积月累", poems: [poem] });
+            sortOrder: Number(sequence) + (index + 1) / 100, kind: "classical_poetry", section: "日积月累", poems: [poem], supplementPrompts: [] });
         }
       }
     }
   }
   requireValue(!entriesByFile.size, `未找到词条课次：${[...entriesByFile.keys()].join("、")}`);
+  const firstSeenOrder = new Map();
+  const lessonRank = (lesson) => lesson.grade * 10000 + lesson.term * 1000 + lesson.sortOrder;
+  for (const lesson of lessons) {
+    const rank = lessonRank(lesson);
+    for (const { char } of lesson.chars) {
+      if (!firstSeenOrder.has(char) || rank < firstSeenOrder.get(char)) firstSeenOrder.set(char, rank);
+    }
+  }
+  for (const lesson of lessons) {
+    if (lesson.kind === "classical_poetry") continue;
+    const currentRank = lessonRank(lesson);
+    const futureChars = new Set([...firstSeenOrder.entries()].filter(([, rank]) => rank > currentRank).map(([char]) => char));
+    lesson.supplementPrompts = buildSupplementPrompts({
+      book: lesson.book, title: lesson.title, rawTitle: lesson.rawTitle, content: lesson.content,
+      chars: lesson.chars, words: lesson.words, poems: lesson.poems, futureChars,
+    });
+  }
   return { lessons, sources, wordSource };
 };
