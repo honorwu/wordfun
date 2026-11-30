@@ -6,6 +6,7 @@ import { hanChars } from "../../../shared/domain/characters.ts";
 import { WordIssueControls } from "../../components/WordIssues";
 import { TextbookHint } from "./TextbookHint";
 import { reviewMark, type CardReview } from "./reviewMarks";
+import { speechTextForWord } from "./spokenText";
 
 export interface DictationQuestion {
   word: Pick<DictationWord, "id" | "text" | "pinyin" | "textbookHint">;
@@ -47,13 +48,15 @@ export function DictationCard({
   const active = dictation?.active;
   const playback = dictation?.playback;
   const isPlaybackActive = Boolean(playback && playback.stage !== "idle");
+  const usesContextForPlayback = Boolean(dictation && hanChars(speechTextForWord(word)).length > chars.length);
+  const idlePlaybackLabel = usesContextForPlayback ? "播放语境两遍" : "播放两遍";
   const playbackLabel = playback?.stage === "first"
     ? "正在播放第 1 遍 · 点击停止"
     : playback?.stage === "waiting"
       ? `${playback.countdown} 秒后播放第 2 遍 · 点击停止`
       : playback?.stage === "second"
         ? "正在播放第 2 遍 · 点击停止"
-        : "播放两遍";
+        : idlePlaybackLabel;
 
   return (
     <article

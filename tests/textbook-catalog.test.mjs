@@ -7,6 +7,7 @@ import { buildBookCharacterIndex, characterMastery, groupCharacterMastery, learn
 import { hanChars } from "../shared/domain/characters.ts";
 import { generateCurrentLessonPractice, generatePoetryPractice, getScreeningQuestions, getScreeningTargetChars } from "../shared/domain/practice.ts";
 import { createRoundTextMask, maskedRoundHints } from "../server/services/hintMask.mjs";
+import { speechTextForWord } from "../src/features/practice/spokenText.ts";
 
 test("新词库仅包含五册材料，课次、册末词和可用提示完整对应", () => {
   const db = new DatabaseSync(defaultCatalogDatabasePath, { readOnly: true });
@@ -49,9 +50,14 @@ test("新词库仅包含五册材料，课次、册末词和可用提示完整�
     assert.equal(db.prepare("PRAGMA foreign_key_check").get(), undefined);
     const catalog = createCatalogService(db);
     const lesson = catalog.summaries().find((row) => row.title === "小蝌蚪找妈妈");
-    const items = catalog.practice({ grade: lesson.grade, lessonId: lesson.id }, {}).items;
+    const { items, masks } = catalog.practice({ grade: lesson.grade, lessonId: lesson.id }, {});
     assert.equal(items[0].word.text, "看见");
     assert.match(items[0].word.textbookHint, /〔　〕/u);
+    const teach = items.find(({ word }) => word.text === "教").word;
+    assert.equal(teach.id, `${lesson.id}-char-教`);
+    assert.equal(teach.pinyin, "jiāo");
+    assert.equal(teach.textbookHint, "他们看见鲤鱼妈妈在〔　〕小鲤鱼捕食，就迎上去，问：“鲤鱼阿姨，我们的妈妈在哪里？”");
+    assert.match(masks.hints[items[0].word.id], /在 jiāo 小鲤鱼/u);
     const seasons = catalog.summaries().find((row) => row.title === "田家四季歌");
     const fourSeasons = catalog.practice({ grade: seasons.grade, lessonId: seasons.id }, {}).items.find(({ word }) => word.text === "四季").word;
     assert.equal(fourSeasons.textbookHint, "春、夏、秋、冬是一年的〔　〕。");
@@ -67,6 +73,74 @@ test("新词库仅包含五册材料，课次、册末词和可用提示完整�
     const book = buildBookCharacterIndex(getLessons(db)).find((entry) => entry.grade === 2 && entry.term === 1);
     assert.ok(book.characters.见.includes("看见"));
   } finally { db.close(); }
+});
+
+test("重建词库时按课文语境注音，区分同字的不同读法和轻声", () => {
+  const db = new DatabaseSync(defaultCatalogDatabasePath, { readOnly: true });
+  try {
+    const questions = createCatalogService(db).questions();
+    for (const [lessonTitle, text, pinyin] of [
+      ["小蝌蚪找妈妈", "哇", "wa"],
+      ["植物妈妈有办法", "就得", "jiù děi"],
+      ["田家四季歌", "场", "cháng"],
+      ["妈妈睡了", "粘", "zhān"],
+      ["黄山奇石", "都", "dū"],
+      ["难忘的泼水节", "铺成", "pū chéng"],
+      ["难忘的泼水节", "盛", "chéng"],
+      ["狐假虎威", "一转", "yí zhuàn"],
+      ["中国美食", "炸酱面", "zhá jiàng miàn"],
+      ["枫树上的喜鹊", "教", "jiāo"],
+      ["我是一只小虫子", "一泡", "yì pāo"],
+      ["画杨桃", "教诲", "jiào huì"],
+      ["雷雨", "哗", "huā"],
+      ["大象的耳朵", "扇子", "shàn zi"],
+      ["青蛙卖泥塘", "滚倒", "gǔn dào"],
+      ["搭船的鸟", "啦", "la"],
+      ["一个粗瓷大碗", "还", "huán"],
+      ["赵州桥", "爪", "zhǎo"],
+      ["纸的发明", "不便", "bú biàn"],
+      ["火烧云", "模糊", "mó hu"],
+      ["慢性子裁缝和急性子顾客", "卷", "juǎn"],
+      ["慢性子裁缝和急性子顾客", "夹起", "jiā qǐ"],
+      ["漏", "旋风", "xuàn fēng"],
+      ["枣核", "涨得", "zhàng de"],
+      ["语文园地八", "呕吐", "ǒu tù"],
+      ["牛和鹅", "吁", "yū"],
+      ["一只窝囊的大老虎", "露", "lòu"],
+    ]) {
+      assert.equal(questions.find((word) => word.lessonTitle === lessonTitle && word.text === text)?.pinyin, pinyin, `${lessonTitle} · ${text}`);
+    }
+    for (const [title, text, pinyin] of [
+      ["夜书所见", "知有儿童挑促织，", "zhī yǒu ér tóng tiǎo cù zhī"],
+      ["早发白帝城", "千里江陵一日还。", "qiān lǐ jiāng líng yí rì huán"],
+      ["出塞", "但使龙城飞将在，", "dàn shǐ lóng chéng fēi jiàng zài"],
+      ["凉州词", "欲饮琵琶马上催。", "yù yǐn pí pá mǎ shàng cuī"],
+      ["雪梅", "梅雪争春未肯降，", "méi xuě zhēng chūn wèi kěn xiáng"],
+    ]) {
+      const poem = questions.find((word) => word.poem?.title === title).poem;
+      assert.equal(poem.lines.find((line) => line.text === text)?.pinyin, pinyin, title);
+    }
+  } finally { db.close(); }
+});
+
+test("遮字按当前语境和教材版本取音，播音按题目拼音区分同形字", () => {
+  const round = [{ text: "教", lessonId: "另一课", pinyin: "jiào" }];
+  const mask = createRoundTextMask(round);
+  assert.equal(mask("老师教小鲤鱼捕食，教师认真示范。", "当课"), "老师 jiāo 小鲤鱼捕食，jiào 师认真示范。");
+  const thirdGrade = { text: "一溜烟", pinyin: "yì liū yān", lessonId: "三下" };
+  const fourthGrade = { text: "一溜烟", pinyin: "yī liù yān", lessonId: "四上" };
+  const versionedMask = createRoundTextMask([thirdGrade], new Map([[fourthGrade.lessonId, [fourthGrade]]]));
+  assert.equal(versionedMask("一溜烟似的跑了。", thirdGrade.lessonId), "yì liū yān 似的跑了。");
+  assert.equal(versionedMask("一溜烟似的跑了。", fourthGrade.lessonId), "yī liù yān 似的跑了。");
+
+  assert.equal(speechTextForWord({ text: "教", pinyin: "jiāo" }), "浇");
+  assert.equal(speechTextForWord({ text: "教", pinyin: "jiào" }), "教");
+  assert.equal(speechTextForWord({ text: "圈", pinyin: "juàn" }), "绢");
+  assert.equal(speechTextForWord({ text: "圈", pinyin: "quān" }), "圈");
+  assert.equal(speechTextForWord({ text: "盛", pinyin: "chéng" }), "成");
+  assert.equal(speechTextForWord({ text: "喷", pinyin: "pèn", textbookHint: "〔　〕香的烤鹅" }), "喷香");
+  assert.equal(speechTextForWord({ text: "哇", pinyin: "wa", textbookHint: "小蝌蚪游〔　〕游。" }), "游哇游");
+  assert.equal(speechTextForWord({ text: "哇", pinyin: "wa", textbookHint: "红叶飘〔　〕飘〔　〕。" }), "飘哇飘哇");
 });
 
 test("当课和历史用拼音遮住语境中的本轮答案字，保留 SQLite 保存的原提示", () => {
@@ -236,6 +310,9 @@ test("历史同卷出现同形异音的题词，语境优先使用本课读音",
     assert.equal(maskedRoundHints(items).get(plug.id), expectedHint);
     assert.equal(maskedRoundHints([...items].reverse()).get(plug.id), expectedHint);
     assert.equal(plug.textbookHint, "他赶紧〔　〕那个窟窿，把羊圈修得结结实实的。");
+
+    const { masks } = catalog.practice(progress, { ...mastered, [pen.id]: { attempts: 1, mistakes: 0, streak: 1 } }, "history");
+    assert.equal(masks.hints[plug.id], expectedHint);
   } finally { db.close(); }
 });
 

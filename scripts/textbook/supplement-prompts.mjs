@@ -1,4 +1,4 @@
-import { pinyin } from "pinyin-pro";
+import { readTextPinyin } from "../../server/services/contextPinyin.mjs";
 
 const segmenter = new Intl.Segmenter("zh-Hans", { granularity: "word" });
 const verifiedPhrases = {
@@ -61,8 +61,6 @@ const pageContinuations = {
   "三年级下册": { 枣核: [[31, 35]] },
   "四年级上册": { 田忌赛马: [[33, 37]] },
 };
-const pronunciationOverrides = { 哀号: "āi háo", 簸箕: "bò ji", 和弄: "huò nòng", 颤巍巍: "chàn wēi wēi", 颠得: "diān de" };
-
 const hanChars = (text) => text.match(/\p{Script=Han}/gu) ?? [];
 const completeSentence = /(?:[。！？]|……)[”’」』]?$/u;
 
@@ -136,7 +134,7 @@ export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, 
     if ((bestByChar.get(char)?.rank ?? -Infinity) >= rank) return;
     const start = hanChars(text.slice(0, text.indexOf(word))).length;
     const length = hanChars(word).length;
-    const syllables = pronunciationOverrides[word] ?? pinyin(text, { type: "array", nonZh: "removed" }).slice(start, start + length).join(" ");
+    const syllables = readTextPinyin(text).slice(start, start + length).join(" ");
     if (!syllables || syllables.split(/\s+/u).length !== length) return;
     bestByChar.set(char, { char, word, pinyin: syllables, hint, source: text, rows, kind, rank });
   };
@@ -151,7 +149,7 @@ export const buildSupplementPrompts = ({ book, title, rawTitle, content, chars, 
     const source = excerpts.find((item) => item.text.includes(slot) && item.text.includes(char));
     if (!source) throw new Error(`${book}《${title}》无法核对教材选字练习：${char}`);
     const word = slot.replace("（　）", char);
-    const pronunciation = pinyin(word);
+    const pronunciation = readTextPinyin(word).join(" ");
     for (const target of new Set(word)) {
       if (!uncovered.has(target)) continue;
       bestByChar.set(target, { char: target, word, pinyin: pronunciation, hint: null, source: source.text, rows: source.rows, kind: "教材选字练习", rank: 250 });

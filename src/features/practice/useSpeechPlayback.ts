@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PracticeItem } from "../../../shared/types.ts";
+import { speechTextForWord } from "./spokenText.ts";
 import type { PracticePhase, SpeechPlayback } from "./types";
 import { idleSpeechPlayback } from "./types";
 
@@ -80,10 +81,11 @@ export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
     await new Promise<void>((resolve) => window.setTimeout(resolve, 80));
     if (speechRequestRef.current !== requestId) return;
 
+    const spokenText = speechTextForWord(item.word);
     const speakPass = (pass: 1 | 2) => {
       if (speechRequestRef.current !== requestId) return;
       let settled = false;
-      const utterance = new SpeechSynthesisUtterance(item.word.text);
+      const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.lang = "zh-CN";
       if (preferredVoice) utterance.voice = preferredVoice;
       utterance.rate = 0.82;

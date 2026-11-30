@@ -1,12 +1,12 @@
-import { pinyin } from "pinyin-pro";
 import { hanChars } from "../../shared/domain/characters.ts";
+import { readContextPinyin } from "./contextPinyin.mjs";
 
 const blank = "〔　〕";
 const syllablePattern = /^[\p{Script=Latin}\p{Mark}]+$/u;
 
-export function createRoundTextMask(words) {
+export function createRoundTextMask(words, wordsByLesson = new Map()) {
   const answerChars = new Set(words.flatMap(({ text }) => hanChars(text)));
-  const phrases = words.flatMap((word) => {
+  const wordPhrases = (word) => {
     const parts = word.poem
       ? [{ text: word.poem.title, pinyin: word.poem.titlePinyin }, ...word.poem.lines]
       : [word];
@@ -17,27 +17,35 @@ export function createRoundTextMask(words) {
       const sounds = letters.map(({ index }, i) => ({ offset: index, syllable: syllables[i] }));
       return [{ text, sounds, lessonId: word.lessonId, id: word.id ?? text }];
     });
-  });
+  };
+  const roundPhrases = words.flatMap(wordPhrases);
+  const phrasesByLesson = new Map();
 
   return (text, lessonId, blankAnswer = blank) => {
     if (!Array.from(text).some((char) => answerChars.has(char))) return text;
 
-    // 完整题词沿用教材读音，重叠时先取长词，同形词优先取语境所在课。
-    const matches = phrases.filter((phrase) => text.includes(phrase.text)).sort((a, b) =>
+    // 本课的完整词也可供注音，即使它没被抽到。要遮住的字仍只来自本轮答案。
+    if (!phrasesByLesson.has(lessonId)) {
+      const phrases = (wordsByLesson.get(lessonId) ?? []).flatMap(wordPhrases).filter(({ sounds }) => sounds.length > 1);
+      phrasesByLesson.set(lessonId, phrases);
+    }
+    const matches = [...roundPhrases, ...phrasesByLesson.get(lessonId)].filter((phrase) => text.includes(phrase.text)).sort((a, b) =>
       b.sounds.length - a.sounds.length ||
       Number(b.lessonId === lessonId) - Number(a.lessonId === lessonId) || a.id.localeCompare(b.id));
     const exactReadings = new Map();
     for (const phrase of matches) {
       for (let start = text.indexOf(phrase.text); start >= 0; start = text.indexOf(phrase.text, start + 1)) {
         for (const { offset, syllable } of phrase.sounds) {
-          if (!exactReadings.has(start + offset)) exactReadings.set(start + offset, syllable);
+          if (!exactReadings.has(start + offset)) {
+            exactReadings.set(start + offset, { syllable, crossLessonSingle: phrase.sounds.length === 1 && phrase.lessonId !== lessonId });
+          }
         }
       }
     }
 
     // 散落在别的词里的字按原句取音，例如“拳头”的“头”在“竖起头来”中读 tóu。
     // 只在取读音时填回题词，显示时保留原挖空、标点和空白。
-    const readings = pinyin(text.replaceAll(blank, blankAnswer), { type: "array", nonZh: "spaced" });
+    const { reviewed, automatic } = readContextPinyin(text.replaceAll(blank, blankAnswer));
     let contextIndex = 0;
     let offset = 0;
     return text.split(/(〔　〕|\p{Script=Han}+)/u).map((part) => {
@@ -49,8 +57,13 @@ export function createRoundTextMask(words) {
         return part;
       }
       return chars.map((char) => {
-        const contextual = readings[contextIndex++];
-        const reading = exactReadings.get(offset) ?? (syllablePattern.test(contextual ?? "") ? contextual : "□");
+        const verified = reviewed.get(contextIndex);
+        const contextual = automatic[contextIndex++];
+        const inferred = syllablePattern.test(contextual ?? "") ? contextual : undefined;
+        const exact = exactReadings.get(offset);
+        // 跨课单字可能同形异音，只有语境无法取音时才借用该题读音。
+        const wordReading = exact?.crossLessonSingle ? inferred ?? exact.syllable : exact?.syllable;
+        const reading = verified ?? wordReading ?? inferred ?? "□";
         offset += char.length;
         return answerChars.has(char) ? ` ${reading} ` : char;
       }).join("").trim().replace(/ +/gu, " ");
@@ -68,11 +81,11 @@ export function maskedRoundHints(items, mask = createRoundTextMask(items.map(({ 
   return hints;
 }
 
-export function buildPracticeMasks(items, termLessons) {
+export function buildPracticeMasks(items, termLessons, wordsByLesson) {
   if (items.length === 0) {
     return { hints: {}, lessonTitles: {}, itemTitles: {} };
   }
-  const mask = createRoundTextMask(items.map(({ word }) => word));
+  const mask = createRoundTextMask(items.map(({ word }) => word), wordsByLesson);
   const hints = Object.fromEntries(maskedRoundHints(items, mask));
   const lessonTitles = {};
   for (const entry of termLessons) {

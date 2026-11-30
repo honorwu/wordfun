@@ -21,6 +21,7 @@ export const createCatalogService = (db) => {
         summaries: lessons.map(summarizeLesson),
         questions,
         questionMap: new Map(questions.map((question) => [question.id, question])),
+        wordsByLesson: new Map(lessons.map(({ id, dictationWords }) => [id, dictationWords])),
         historyQuestions: new Map(),
       };
       version = nextVersion;
@@ -32,7 +33,7 @@ export const createCatalogService = (db) => {
     questions: () => catalog().questions,
     questionMap: () => catalog().questionMap,
     practice: (progress, wordStats = {}, mode = "lesson", carryover = {}) => {
-      const { lessons, historyQuestions } = catalog();
+      const { lessons, historyQuestions, wordsByLesson } = catalog();
       const lesson = lessons.find((item) => item.id === progress?.lessonId);
       if (!lesson) throw Object.assign(new Error("所选课次不存在，请刷新后重新选择"), { statusCode: 404 });
       if (mode !== "lesson" && mode !== "history") throw Object.assign(new Error("复习方式不正确"), { statusCode: 400 });
@@ -50,7 +51,7 @@ export const createCatalogService = (db) => {
         lesson: { ...summarizeLesson(lesson), ...(mode === "lesson" && lesson.classicalTexts?.length ? { classicalTexts: lesson.classicalTexts } : {}) },
         mode,
         items,
-        masks: buildPracticeMasks(items, termLessons),
+        masks: buildPracticeMasks(items, termLessons, wordsByLesson),
         stats: {
           historyTotal: previousStatuses.length,
           historyReviewed: previousStatuses.filter((status) => status === "mastered").length,

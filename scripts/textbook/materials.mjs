@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { pinyin } from "pinyin-pro";
+import { readTextPinyin } from "../../server/services/contextPinyin.mjs";
 import { buildSupplementPrompts } from "./supplement-prompts.mjs";
 
 export const hanChars = (text) => Array.from(text).filter((char) => /\p{Script=Han}/u.test(char));
@@ -16,7 +16,7 @@ const books = [
 ];
 const unitNames = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
 const markdownCells = (line) => line.trim().slice(1, -1).split("|").map((cell) => cell.trim());
-const phonetics = (text) => pinyin(text, { nonZh: "removed", v: false });
+const phonetics = (text) => readTextPinyin(text).join(" ");
 const requireValue = (condition, message) => { if (!condition) throw new Error(message); };
 const readAt = (root, relative) => readFileSync(path.join(root, relative), "utf8").replaceAll("\r\n", "\n");
 
