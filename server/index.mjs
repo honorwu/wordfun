@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAppServer } from "./app.mjs";
+import { defaultCatalogDatabasePath, defaultLearningDatabasePath } from "./config.mjs";
 import { openLearningDatabase, requireCatalogDatabase } from "./db/connection.mjs";
 
 export { createAppServer };
@@ -32,5 +33,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
-  server.listen(port, host, () => console.log(`Ziqu API server listening on http://${host}:${server.address().port}`));
+  server.listen(port, host, () => {
+    console.log(`Ziqu API server listening on http://${host}:${server.address().port}`);
+    console.log(`  Catalog DB:  ${defaultCatalogDatabasePath}`);
+    console.log(`  Learning DB: ${defaultLearningDatabasePath}`);
+  });
 }

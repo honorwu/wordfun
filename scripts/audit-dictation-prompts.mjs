@@ -14,6 +14,7 @@ try {
   const duplicatePrompts = [];
   const coverageErrors = [];
   const textbookErrors = [];
+  const qualityErrors = [];
   const promptKey = (word) => `${word.text}\u0000${word.pinyin}`;
   let sourceCardCount = 0;
   let mergedCardCount = 0;
@@ -34,6 +35,7 @@ try {
     mergedCardCount += items.length;
 
     const seenPrompts = new Set();
+    const supplements = [];
     for (const item of items) {
       if (hanLength(item.word.text) === 1 && !item.word.textbookHint) {
         coverageErrors.push(`${lesson.title}：单字 ${item.word.text} 缺少教材提示`);
@@ -43,11 +45,57 @@ try {
         duplicatePrompts.push(`${lesson.title}：${item.word.text}`);
       }
       seenPrompts.add(key);
+
+      // 词库质量红线检查：一/不原调、结构助词地、损坏标点、叠词拦腰挖空
+      const chars = Array.from(item.word.text).filter((char) => /\p{Script=Han}/u.test(char));
+      const syllables = item.word.pinyin.trim().split(/\s+/u).filter(Boolean);
+      if (chars.length !== syllables.length) {
+        qualityErrors.push(`${lesson.title}：${item.word.text} 拼音音节数不符（${item.word.pinyin}）`);
+      } else {
+        chars.forEach((char, idx) => {
+          if (char === "一" && /^(yí|yì)$/u.test(syllables[idx])) {
+            qualityErrors.push(`${lesson.title}：${item.word.text} 的“一”未标原调（${item.word.pinyin}）`);
+          }
+          if (char === "不" && syllables[idx] === "bú") {
+            qualityErrors.push(`${lesson.title}：${item.word.text} 的“不”未标原调（${item.word.pinyin}）`);
+          }
+          if (char === "地" && idx === chars.length - 1 && chars.length >= 3 && syllables[idx] === "dì") {
+            qualityErrors.push(`${lesson.title}：${item.word.text} 状语“地”误标为 dì`);
+          }
+        });
+      }
+      const hint = item.word.textbookHint ?? "";
+      if (/、、|，，|。。/u.test(hint)) {
+        qualityErrors.push(`${lesson.title}：${item.word.text} 语境包含损坏标点（${hint}）`);
+      }
+      if (chars.length >= 2) {
+        const first = chars[0];
+        const last = chars.at(-1);
+        if ((hint.includes(`${first}〔　〕`) && !hint.includes(`${first}一〔　〕`) && !hint.includes(`滑〔　〕`)) || hint.includes(`〔　〕${last}`)) {
+          qualityErrors.push(`${lesson.title}：${item.word.text} 疑似叠词拦腰挖空（${hint}）`);
+        }
+      }
+
       if (textbookPrompts.has(key)) {
         const missingTargets = fullDictationCharsForWord(item.word).filter((char) => !item.word.chars.includes(char));
         if (missingTargets.length > 0) textbookErrors.push(`${lesson.title}：${item.word.text} 未默写整词`);
       } else if (item.word.chars.some((char) => textbookChars.has(char))) {
         coverageErrors.push(`${lesson.title}：补充题重复覆盖词语表生字 ${item.word.text}`);
+      } else {
+        supplements.push(item.word);
+      }
+    }
+
+    for (const shortWord of supplements) {
+      for (const longWord of supplements) {
+        if (shortWord === longWord || shortWord.text.length >= longWord.text.length) continue;
+        const pos = longWord.text.indexOf(shortWord.text);
+        if (pos < 0) continue;
+        const sSyls = shortWord.pinyin.split(/\s+/u);
+        const lSyls = longWord.pinyin.split(/\s+/u);
+        if (sSyls.every((syl, idx) => lSyls[pos + idx] === syl)) {
+          qualityErrors.push(`${lesson.title}：同课补充题包含重叠 ${shortWord.text} ⊂ ${longWord.text}`);
+        }
       }
     }
 
@@ -69,8 +117,8 @@ try {
     }
   }
 
-  if (duplicatePrompts.length > 0 || coverageErrors.length > 0 || textbookErrors.length > 0) {
-    throw new Error([...duplicatePrompts, ...coverageErrors, ...textbookErrors].slice(0, 20).join("\n"));
+  if (duplicatePrompts.length > 0 || coverageErrors.length > 0 || textbookErrors.length > 0 || qualityErrors.length > 0) {
+    throw new Error([...duplicatePrompts, ...coverageErrors, ...textbookErrors, ...qualityErrors].slice(0, 20).join("\n"));
   }
 
   const cricketLesson = lessons.find((lesson) => lesson.grade === 4 && lesson.unit === 1 && lesson.number === 10);
@@ -138,6 +186,7 @@ try {
         duplicatePrompts: 0,
         characterCoverageErrors: 0,
         textbookCoverageErrors: 0,
+        qualityRedlineErrors: 0,
         cricketLessonPrompts: items.length,
       },
       null,
