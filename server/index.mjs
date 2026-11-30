@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { createAppServer } from "./app.mjs";
 import { defaultCatalogDatabasePath, defaultLearningDatabasePath } from "./config.mjs";
 import { openLearningDatabase, requireCatalogDatabase } from "./db/connection.mjs";
+import { migrateLearningCatalogIds } from "./db/migrations.mjs";
 
 export { createAppServer };
 
@@ -11,6 +12,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const host = process.env.HOST || "127.0.0.1";
   const catalogDb = requireCatalogDatabase();
   const learningDb = openLearningDatabase();
+  const migration = migrateLearningCatalogIds(learningDb, catalogDb);
+  if (migration.migratedWordStats || migration.migratedCarryover || migration.cleanedCarryover) {
+    console.log(
+      `Migrated learning DB catalog IDs: ${migration.migratedWordStats} word_stats, `
+      + `${migration.migratedCarryover} carryover migrated, ${migration.cleanedCarryover} stale carryover cleaned`,
+    );
+  }
   const server = createAppServer({ catalogDb, learningDb });
 
   let shuttingDown = false;

@@ -8,6 +8,7 @@ import test from "node:test";
 import { createCatalogService } from "../server/catalog.mjs";
 import { createAppServer } from "../server/index.mjs";
 import { defaultCatalogDatabasePath, getLessons, getState, learningSchemaSql, openLearningDatabase, saveState } from "../server/db.mjs";
+import { migrateLearningCatalogIds } from "../server/db/migrations.mjs";
 import { charReviewKey } from "../shared/domain/characters.ts";
 import { generateCurrentLessonPractice, generatePoetryPractice, generateScreeningPractice, getScreeningQuestions } from "../shared/domain/practice.ts";
 import { isMasteredQuestion, isPendingQuestionMistake, isQuestionCoolingDown } from "../shared/domain/reviewPolicy.ts";
@@ -694,4 +695,82 @@ test("增量意图接口按服务端时钟原子写入，互不覆盖并发变�
   assert.equal(parentLite.logs.length, 1);
   const parentFull = await api("/api/parent-data", "GET");
   assert.ok(Array.isArray(parentFull.questions) && parentFull.questions.length > 0);
+});
+
+test("词库题 ID 迁移只迁移未掌握错题与有效承接，不误判已掌握题，重复执行严格幂等", () => {
+  const catalogDb = new DatabaseSync(defaultCatalogDatabasePath, { readOnly: true });
+  const learningDb = openLearningDatabase(":memory:");
+  try {
+    const lessons = getLessons(catalogDb);
+    const cakeLesson = lessons.find((lesson) => lesson.title === "千人糕");
+    const bubbleLesson = lessons.find((lesson) => lesson.title === "肥皂泡");
+    const armyLesson = lessons.find((lesson) => lesson.title === "秦兵马俑");
+    const gooseLesson = lessons.find((lesson) => lesson.title === "牛和鹅");
+
+    const caneNew = cakeLesson.dictationWords.find((word) => word.text === "甘蔗汁");
+    const trembleNew = bubbleLesson.dictationWords.find((word) => word.text === "颤巍巍");
+    const wearNew = armyLesson.dictationWords.find((word) => word.text === "身着");
+    const holdNew = gooseLesson.dictationWords.find((word) => word.text === "握住");
+    assert.ok(caneNew && trembleNew && wearNew && holdNew);
+
+    const oldCaneId = `${cakeLesson.id}-char-甘`;
+    const oldTrembleId = `${bubbleLesson.id}-char-颤`;
+    const oldWearId = `${armyLesson.id}-char-着`;
+    const oldHoldId = `${gooseLesson.id}-char-握`;
+
+    const initial = getState(learningDb, catalogDb);
+    saveState(learningDb, {
+      ...initial,
+      wordStats: {
+        // 1. 待巩固错题 -> 迁移到新题（甘蔗汁 / 握住）
+        [oldCaneId]: { attempts: 3, mistakes: 2, streak: 0, lastReviewedAt: "2026-11-18T10:00:00.000Z", lastMistakeAt: "2026-11-18T10:00:00.000Z" },
+        [oldHoldId]: { attempts: 1, mistakes: 1, streak: 0, lastReviewedAt: "2026-11-25T10:00:00.000Z", lastMistakeAt: "2026-11-25T10:00:00.000Z" },
+        // 2. 已掌握旧题（不同考点 着 zhe -> 身着 zhuó）-> 绝不误迁为已掌握
+        [oldWearId]: { attempts: 1, mistakes: 0, streak: 1, lastReviewedAt: "2026-11-22T10:00:00.000Z" },
+        // 3. 新题本身已有错题统计 -> 保留新题自身统计不被覆盖
+        [trembleNew.id]: { attempts: 2, mistakes: 1, streak: 0, lastReviewedAt: "2026-11-20T10:00:00.000Z", lastMistakeAt: "2026-11-20T10:00:00.000Z" },
+      },
+    });
+    const insertCarryover = learningDb.prepare(
+      "INSERT INTO review_carryover (student_id, word_id, baseline_attempts, available_at) SELECT id, ?, ?, ? FROM students",
+    );
+    insertCarryover.run(oldCaneId, 3, "2026-11-23T10:00:00.000Z");
+    insertCarryover.run(oldTrembleId, 0, "2026-11-22T10:00:00.000Z");
+
+    // Dry-run 不写入
+    const preview = migrateLearningCatalogIds(learningDb, catalogDb, { dryRun: true });
+    assert.equal(preview.migratedWordStats, 2);
+    assert.equal(preview.migratedCarryover, 1);
+    assert.equal(preview.cleanedCarryover, 1);
+    assert.equal(getState(learningDb, catalogDb).wordStats[caneNew.id], undefined);
+
+    // 首次正式迁移生效
+    const applied = migrateLearningCatalogIds(learningDb, catalogDb);
+    assert.equal(applied.migratedWordStats, 2);
+    assert.equal(applied.migratedCarryover, 1);
+    assert.equal(applied.cleanedCarryover, 1);
+
+    const after = getState(learningDb, catalogDb);
+    assert.equal(after.wordStats[oldCaneId], undefined);
+    assert.equal(after.wordStats[caneNew.id].mistakes, 2);
+    assert.equal(after.wordStats[caneNew.id].attempts, 3);
+    assert.equal(after.wordStats[oldHoldId], undefined);
+    assert.equal(after.wordStats[holdNew.id].mistakes, 1);
+    // 已掌握旧考点未误迁到 身着
+    assert.equal(after.wordStats[wearNew.id], undefined);
+    // 颤巍巍自身记录完好
+    assert.equal(after.wordStats[trembleNew.id].attempts, 2);
+
+    const carryovers = learningDb.prepare("SELECT word_id, baseline_attempts, available_at FROM review_carryover").all().map((row) => ({ ...row }));
+    assert.deepEqual(carryovers, [{ word_id: caneNew.id, baseline_attempts: 3, available_at: "2026-11-23T10:00:00.000Z" }]);
+
+    // 第二次执行严格幂等（零变更）
+    const secondRun = migrateLearningCatalogIds(learningDb, catalogDb);
+    assert.equal(secondRun.migratedWordStats, 0);
+    assert.equal(secondRun.migratedCarryover, 0);
+    assert.equal(secondRun.cleanedCarryover, 0);
+  } finally {
+    learningDb.close();
+    catalogDb.close();
+  }
 });
