@@ -101,7 +101,7 @@ export function QuestionMasteryPanel({ charStats, questions, lessons, progress, 
       <div className="mastery-heading">
         <div>
           <div className="panel-heading"><BookOpenCheck size={20} aria-hidden="true" /><h2>字词掌握进度</h2></div>
-          <p>统计到当前课（含本课）。整题累计写对多于写错且最近一次写对才算掌握；刚写错的题会按 2 / 5 / 10 天阶梯间隔复练。考察字按字去重，古诗按整篇另计。</p>
+          <p>统计到当前课（含本课）。首次写对或错题连对 2 次即算掌握；刚写错的题会按自然日 2 / 5 / 10 天阶梯间隔复练。考察字按字去重，古诗按整篇另计。</p>
         </div>
         <label>教材范围
           <select value={selectedBook} onChange={(event) => {

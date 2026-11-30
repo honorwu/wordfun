@@ -1,16 +1,54 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PracticeItem } from "../../../shared/types.ts";
+import type { DictationWord, PracticeItem } from "../../../shared/types.ts";
+import { hanLength } from "../../../shared/domain/characters.ts";
 import { speechTextForWord } from "./spokenText.ts";
 import type { PracticePhase, SpeechPlayback } from "./types";
 import { idleSpeechPlayback } from "./types";
 
 const secondPlaybackDelaySeconds = 10;
+const nextItemDelaySeconds = (text: string) => Math.round(3 + Math.min(4, Math.max(1, hanLength(text))) * 1.5);
 
-export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
+export function selectChineseVoice(voices: SpeechSynthesisVoice[]) {
+  const normalized = voices.map((voice) => ({ voice, lang: voice.lang.replace("_", "-").toLowerCase() }));
+  const preferredPattern = /natural|premium|enhanced|tingting|ting-ting|xiaoxiao|yunxi|普通话/iu;
+  const pickFrom = (list: typeof normalized) =>
+    list.find(({ voice }) => preferredPattern.test(voice.name))?.voice ?? list[0]?.voice;
+
+  const mainland = normalized.filter(({ lang }) => lang === "zh-cn" || lang === "zh-hans" || lang.startsWith("zh-hans-"));
+  if (mainland.length > 0) return pickFrom(mainland);
+  const chinese = normalized.filter(({ lang }) => lang === "zh" || lang.startsWith("zh-"));
+  return pickFrom(chinese);
+}
+
+export function speakWordOnce(
+  word: Pick<DictationWord, "text" | "pinyin" | "textbookHint">,
+  rate = 0.85,
+) {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(speechTextForWord(word));
+  utterance.lang = "zh-CN";
+  const voice = selectChineseVoice(window.speechSynthesis.getVoices());
+  if (voice) utterance.voice = voice;
+  utterance.rate = rate;
+  utterance.pitch = 1;
+  window.speechSynthesis.speak(utterance);
+}
+
+export function useSpeechPlayback({
+  items,
+  isPoetryMode,
+  phase,
+  onActivate,
+  rate = 0.85,
+  autoAdvance = false,
+}: {
   items: PracticeItem[];
   isPoetryMode: boolean;
   phase: PracticePhase;
   onActivate: (index: number) => void;
+  rate?: number;
+  autoAdvance?: boolean;
 }) {
   const [speechPlayback, setSpeechPlayback] = useState<SpeechPlayback>(idleSpeechPlayback);
   const [speechError, setSpeechError] = useState("");
@@ -19,6 +57,10 @@ export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
   const repeatTimeoutRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
   const speechSafetyTimeoutRef = useRef<number | null>(null);
+  const autoAdvanceRef = useRef(autoAdvance);
+  const rateRef = useRef(rate);
+  autoAdvanceRef.current = autoAdvance;
+  rateRef.current = rate;
 
   const clearSpeechTimers = useCallback(() => {
     if (repeatTimeoutRef.current !== null) window.clearTimeout(repeatTimeoutRef.current);
@@ -37,10 +79,12 @@ export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
     setSpeechPlayback(idleSpeechPlayback);
   }, [clearSpeechTimers]);
 
-  const startDoublePlayback = useCallback(async (itemIndex: number) => {
+  const startDoublePlaybackRef = useRef<(itemIndex: number, forceStart?: boolean) => Promise<void>>(async () => undefined);
+
+  const startDoublePlayback = useCallback(async (itemIndex: number, forceStart = false) => {
     const item = items[itemIndex];
     if (!item || isPoetryMode || phase !== "dictating") return;
-    if (speechPlayback.index === itemIndex && speechPlayback.stage !== "idle") {
+    if (!forceStart && speechPlayback.index === itemIndex && speechPlayback.stage !== "idle") {
       stopPlayback();
       return;
     }
@@ -76,8 +120,7 @@ export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
     }
     if (speechRequestRef.current !== requestId) return;
 
-    const mainlandVoices = voices.filter((voice) => voice.lang.replace("_", "-").toLowerCase() === "zh-cn");
-    const preferredVoice = mainlandVoices.find((voice) => /natural|premium|enhanced|tingting|ting-ting|xiaoxiao|yunxi|普通话/iu.test(voice.name)) ?? mainlandVoices[0];
+    const preferredVoice = selectChineseVoice(voices);
     await new Promise<void>((resolve) => window.setTimeout(resolve, 80));
     if (speechRequestRef.current !== requestId) return;
 
@@ -88,7 +131,7 @@ export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
       const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.lang = "zh-CN";
       if (preferredVoice) utterance.voice = preferredVoice;
-      utterance.rate = 0.82;
+      utterance.rate = rateRef.current;
       utterance.pitch = 1;
 
       const settlePass = (completed: boolean) => {
@@ -99,7 +142,23 @@ export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
         if (speechRequestRef.current !== requestId || utteranceRef.current !== utterance) return;
         utteranceRef.current = null;
 
-        if (!completed || pass === 2) {
+        if (!completed) {
+          setSpeechPlayback(idleSpeechPlayback);
+          return;
+        }
+
+        if (pass === 2) {
+          const nextIndex = itemIndex + 1;
+          if (autoAdvanceRef.current && nextIndex < items.length) {
+            const delay = nextItemDelaySeconds(item.word.text);
+            repeatTimeoutRef.current = window.setTimeout(() => {
+              if (speechRequestRef.current !== requestId) return;
+              repeatTimeoutRef.current = null;
+              document.querySelector(`[data-item-index="${nextIndex}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              void startDoublePlaybackRef.current(nextIndex, true);
+            }, delay * 1000);
+            return;
+          }
           setSpeechPlayback(idleSpeechPlayback);
           return;
         }
@@ -144,6 +203,8 @@ export function useSpeechPlayback({ items, isPoetryMode, phase, onActivate }: {
 
     speakPass(1);
   }, [isPoetryMode, items, phase, speechPlayback.index, speechPlayback.stage, stopPlayback, onActivate]);
+
+  startDoublePlaybackRef.current = startDoublePlayback;
 
   useEffect(() => {
     const handleVisibilityChange = () => {

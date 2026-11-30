@@ -218,6 +218,11 @@ test("遮字按当前语境和教材版本取音，播音按题目拼音区分�
   assert.equal(speechTextForWord({ text: "哇", pinyin: "wa", textbookHint: "小蝌蚪游〔　〕游。" }), "游哇游");
   assert.equal(speechTextForWord({ text: "哇", pinyin: "wa", textbookHint: "红叶飘〔　〕飘〔　〕。" }), "飘哇飘哇");
   assert.equal(speechTextForWord({ text: "哪", pinyin: "na", textbookHint: "天无边无际，大得很〔　〕！”" }), "大得很哪");
+  assert.equal(speechTextForWord({ text: "和弄", pinyin: "huò nòng" }), "货弄");
+  assert.equal(speechTextForWord({ text: "旋风", pinyin: "xuàn fēng" }), "炫风");
+  assert.equal(speechTextForWord({ text: "抹布", pinyin: "mā bù" }), "妈布");
+  assert.equal(speechTextForWord({ text: "啦", pinyin: "la", textbookHint: "天下着雨，雨点打在船篷上，沙〔　〕沙〔　〕地响。" }), "沙啦沙啦");
+  assert.equal(speechTextForWord({ text: "哩", pinyin: "li", textbookHint: "管他狼〔　〕，管他虎〔　〕，我什么都不怕，就怕漏！”" }), "管他狼哩");
 });
 
 test("当课和历史用拼音遮住语境中的本轮答案字，保留 SQLite 保存的原提示", () => {

@@ -487,9 +487,9 @@ test("船身按本题的已提交成绩安排，龙船的错字只影响本题�
   }
 });
 
-test("整题必须对多于错且按 2/5/10 天阶梯复测才从历史复习退出，错两次后两对仍待巩固", async (t) => {
-  const firstReviewTime = Date.UTC(2025, 5, 1, 12);
-  const dayMs = 24 * 60 * 60 * 1000;
+test("整题按自然日 2/5 天阶梯复测，错两次后连对两次即可掌握退出历史复习", async (t) => {
+  const localDay = (day, hour = 20, minute = 0) => new Date(2025, 5, day, hour, minute).getTime();
+  const firstReviewTime = localDay(1, 20, 0);
   t.mock.timers.enable({ apis: ["Date"], now: firstReviewTime });
 
   const catalogDb = new DatabaseSync(defaultCatalogDatabasePath, { readOnly: true });
@@ -527,39 +527,32 @@ test("整题必须对多于错且按 2/5/10 天阶梯复测才从历史复习退
     assert.deepEqual(await request("/api/state", "PUT", { ...graded, logs: [graded.logs[0]] }), { ok: true });
   };
 
-  // 第 0 天错 -> +2 天再错 -> +2 天写对(streak=1) -> +5 天写对(streak=2)
-  let now = firstReviewTime;
-  for (const [index, [waitDays, wrong]] of [[0, true], [2, true], [2, false], [5, false]].entries()) {
-    now += waitDays * dayMs;
-    t.mock.timers.setTime(now);
+  // 第 1 天 20:00 错 -> 第 3 天 19:00（自然日满 2 天）再错 -> 第 5 天 19:00 写对 (streak=1)
+  for (const [index, [day, hour, wrong]] of [[1, 20, true], [3, 19, true], [5, 19, false]].entries()) {
+    t.mock.timers.setTime(localDay(day, hour));
     const { items } = await round();
     assert.deepEqual(items.map(({ word }) => word.id), [word.id]);
     if (index > 0) assert.equal(items[0].historyGroup, "mistake");
     await grade(items, wrong);
   }
-  const atTie = getState(learningDb, catalogDb).wordStats[word.id];
-  assert.equal(atTie.attempts - atTie.mistakes, 2);
-  assert.equal(atTie.mistakes, 2);
-  assert.equal(atTie.streak, 2);
-
   const pendingStats = {
     historyTotal: remaining.length + 1, historyReviewed: remaining.length,
     historyUnreviewed: 0, pendingMistakes: 1, waitingReview: 1,
   };
-  // streak=2 冷却 10 天
-  t.mock.timers.setTime(now + 10 * dayMs - 1);
+  // streak=1 冷却 5 个自然日 -> 第 9 天 23:59 仍在等待，第 10 天 08:00 到期
+  t.mock.timers.setTime(localDay(9, 23, 59));
   const waiting = await round();
   assert.deepEqual(waiting.items, []);
   assert.deepEqual(waiting.stats, pendingStats);
 
-  t.mock.timers.setTime(now + 10 * dayMs);
+  t.mock.timers.setTime(localDay(10, 8, 0));
   const due = await round();
   assert.deepEqual(due.items.map(({ word, historyGroup }) => [word.id, historyGroup]), [[word.id, "mistake"]]);
   assert.deepEqual(due.stats, { ...pendingStats, waitingReview: 0 });
   await grade(due.items, false);
 
   const mastered = getState(learningDb, catalogDb).wordStats[word.id];
-  assert.equal(mastered.attempts - mastered.mistakes, 3);
+  assert.equal(mastered.streak, 2);
   assert.equal(mastered.mistakes, 2);
   const complete = await round();
   assert.deepEqual(complete.items, []);

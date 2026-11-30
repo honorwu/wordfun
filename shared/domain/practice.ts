@@ -56,6 +56,14 @@ export const generateScreeningPractice = (
 ): PracticeItem[] => {
   const pastLessons = getScreeningLessons(lessons, state.progress).reverse();
   const textbookWordIds = new Set(pastLessons.flatMap((lesson) => (lesson.textbookWords ?? []).map((word) => word.id)));
+  const promptKey = (word: DictationWord) => `${word.text}\u0000${word.pinyin}`;
+  const masteredPromptKeys = new Set<string>();
+  for (const lesson of pastLessons) {
+    for (const word of lesson.dictationWords ?? []) {
+      if (isMasteredQuestion(state.wordStats[word.id])) masteredPromptKeys.add(promptKey(word));
+    }
+  }
+
   const due: Array<{ word: DictationWord; time: number }> = [];
   const freshByLesson: DictationWord[][] = [];
   const basicFresh: DictationWord[] = [];
@@ -69,7 +77,8 @@ export const generateScreeningPractice = (
         const dueAt = pendingQuestionDueAt(stat, carried);
         if (dueAt <= now) due.push({ word, time: dueAt });
       } else if (learningState === "unreviewed") {
-        fresh.push(word);
+        // 同词同拼音已在其他课次掌握时，不再作为未默新题重复出题。
+        if (!masteredPromptKeys.has(promptKey(word))) fresh.push(word);
       }
     }
     freshByLesson.push(fresh);
@@ -78,15 +87,29 @@ export const generateScreeningPractice = (
 
   // 同一时间沿用上面遍历的教材顺序，课内始终保留原题序。
   const oldestFirst = (a: { time: number }, b: { time: number }) => a.time === b.time ? 0 : a.time - b.time;
-  const mistakes = due.sort(oldestFirst).slice(0, Math.min(targetCount, historyMistakeWordLimit)).map(({ word }) => word);
+  const sortedDue = due.sort(oldestFirst).map(({ word }) => word);
+  const pickedPromptKeys = new Set<string>();
+  const takeUnique = (candidates: DictationWord[], limit: number) => {
+    const selected: DictationWord[] = [];
+    for (const word of candidates) {
+      if (selected.length >= limit) break;
+      const key = promptKey(word);
+      if (pickedPromptKeys.has(key)) continue;
+      pickedPromptKeys.add(key);
+      selected.push(word);
+    }
+    return selected;
+  };
+
+  const mistakes = takeUnique(sortedDue, Math.min(targetCount, historyMistakeWordLimit));
   const openSlots = targetCount - mistakes.length;
   const recentQuota = historyRoundWordLimit - historyBasicWordLimit - historyMistakeWordLimit;
   const basicLimit = Math.min(historyBasicWordLimit, Math.max(0, openSlots - recentQuota));
-  const basic = basicFresh.slice(0, basicLimit);
-  const basicIds = new Set(basic.map((word) => word.id));
-  const recent = freshByLesson.reverse().flat()
-    .filter((word) => !basicIds.has(word.id))
-    .slice(0, openSlots - basic.length);
+  const basic = takeUnique(basicFresh, basicLimit);
+  const recent = takeUnique(freshByLesson.reverse().flat(), openSlots - basic.length);
+  // 若新题不足导致名额有空余且仍有积压到期错题，用剩余到期错题弹性补满本轮。
+  const remainingSlots = targetCount - mistakes.length - basic.length - recent.length;
+  const extraMistakes = remainingSlots > 0 ? takeUnique(sortedDue, remainingSlots) : [];
 
   const items: PracticeItem[] = [];
   const addGroup = (words: DictationWord[], historyGroup: HistoryGroup) => {
@@ -98,7 +121,7 @@ export const generateScreeningPractice = (
       });
     }
   };
-  addGroup(mistakes, "mistake");
+  addGroup([...mistakes, ...extraMistakes], "mistake");
   addGroup(recent, "recent");
   addGroup(basic, "basic");
   return items;

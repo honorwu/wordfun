@@ -70,13 +70,35 @@ export function StudentView({
 }: StudentViewProps) {
   const [finishArmed, setFinishArmed] = useState(false);
   const [activeItemIndex, setActiveItemIndex] = useState(0);
+  const [speechRate, setSpeechRate] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("ziqu-speech-rate"));
+      return saved === 0.72 || saved === 0.85 || saved === 1 ? saved : 0.85;
+    } catch { return 0.85; }
+  });
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(() => {
+    try { return window.localStorage.getItem("ziqu-auto-advance") === "1"; } catch { return false; }
+  });
   const historyCounts = { mistake: 0, recent: 0, basic: 0 };
   for (const { historyGroup } of items) {
     if (historyGroup) historyCounts[historyGroup]++;
   }
   const safeActiveItemIndex = Math.max(0, Math.min(activeItemIndex, Math.max(0, items.length - 1)));
   const isPoetryMode = mode === "lesson" && lesson.lessonKind === "classical_poetry";
-  const { speechPlayback, speechError, clearSpeechError, stopPlayback, startDoublePlayback } = useSpeechPlayback({ items, isPoetryMode, phase, onActivate: setActiveItemIndex });
+  const { speechPlayback, speechError, clearSpeechError, stopPlayback, startDoublePlayback } = useSpeechPlayback({
+    items, isPoetryMode, phase, onActivate: setActiveItemIndex, rate: speechRate, autoAdvance,
+  });
+  const updateSpeechRate = (nextRate: number) => {
+    setSpeechRate(nextRate);
+    try { window.localStorage.setItem("ziqu-speech-rate", String(nextRate)); } catch { /* ignore */ }
+  };
+  const toggleAutoAdvance = () => {
+    setAutoAdvance((current) => {
+      const next = !current;
+      try { window.localStorage.setItem("ziqu-auto-advance", next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const grades = availableGrades(lessons);
   const terms = Array.from(new Set(lessons.filter((item) => item.grade === lesson.grade).map((item) => item.unit))).sort();
   const bookLabelsByLesson = useMemo(() => new Map(lessons.map((item) => [item.id, shortBookLabel(item)])), [lessons]);
@@ -317,13 +339,40 @@ export function StudentView({
                 <p>{isPoetryMode ? "按题目拼音默写整篇" : mode === "history" ? (
                   <>
                     到期错题 {historyCounts.mistake} 题 · 近课未默 {historyCounts.recent} 题 · 基础题 {historyCounts.basic} 题<br />
-                    近课和基础题只选还未完整默写的题。错题按 2 / 5 / 10 天阶梯复练，累计写对多于写错且最近一次写对才算掌握。
+                    近课和基础题只选还未完整默写的题。错题按自然日 2 / 5 / 10 天阶梯复练，连对 2 次即掌握。
                   </>
                 ) : "听词语，写下每个字和拼音"}</p>
                 {!isPoetryMode && (
-                  <div className="keyboard-guide" aria-label="键盘快捷操作">
-                    <span><kbd>←</kbd><kbd>→</kbd> 切换题目</span>
-                    <span><kbd>空格</kbd> 播放 / 停止</span>
+                  <div className="speech-controls" aria-label="播音与快捷操作">
+                    <div className="speech-rate-group" role="group" aria-label="播音语速">
+                      <span>语速</span>
+                      {([[0.72, "慢"], [0.85, "适中"], [1, "正常"]] as const).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={speechRate === value}
+                          onClick={(event) => {
+                            event.currentTarget.blur();
+                            updateSpeechRate(value);
+                          }}
+                        >{label}</button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="auto-advance-toggle"
+                      aria-pressed={autoAdvance}
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        toggleAutoAdvance();
+                      }}
+                    >
+                      {autoAdvance ? "顺序连播：开" : "顺序连播：关"}
+                    </button>
+                    <div className="keyboard-guide" aria-label="键盘快捷操作">
+                      <span><kbd>←</kbd><kbd>→</kbd> 切换题目</span>
+                      <span><kbd>空格</kbd> 播放 / 停止</span>
+                    </div>
                   </div>
                 )}
               </div>

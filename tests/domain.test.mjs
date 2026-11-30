@@ -164,56 +164,51 @@ test("补记按更正后的累计对错与最近作答判定掌握，补记最�
   assert.equal(bothCorrected.logs.length, 4);
 });
 
-test("历史错题按 2/5/10 天阶梯复测，错两次后连对三次掌握，旧题刚错必复练", (t) => {
-  const dayMs = 24 * 60 * 60 * 1000;
-  const lastMistake = Date.UTC(2026, 10, 10, 15);
+test("历史错题按自然日 2/5/10 天阶梯复测，连对两次即掌握，旧题刚错必复练", (t) => {
+  const localTime = (year, month, day, hour = 20, minute = 30) => new Date(year, month - 1, day, hour, minute).getTime();
+  const lastMistake = localTime(2026, 11, 10, 20, 30);
   t.mock.timers.enable({ apis: ["Date"], now: lastMistake });
   const lessons = withStoredQuestions([
     { id: "previous", grade: 3, unit: 1, number: 1, title: "前课", directDictation: true, words: [word("mountains", "山河", ["山", "河"])] },
     { id: "current", grade: 3, unit: 1, number: 2, title: "本课", words: [] },
   ]);
   let state = createDefaultState(progress);
-  state.wordStats.mountains = { attempts: 2, mistakes: 2, streak: 0, lastMistakeAt: new Date(lastMistake).toISOString() };
+  state.wordStats.mountains = { attempts: 3, mistakes: 3, streak: 0, lastMistakeAt: new Date(lastMistake).toISOString() };
   const historyContext = { ...context, practiceMode: "history" };
-  let cursor = lastMistake;
-  for (const [index, waitDays] of [2, 5, 10].entries()) {
-    const correctCount = index + 1;
-    cursor += waitDays * dayMs;
-    t.mock.timers.setTime(cursor - 1);
-    assert.deepEqual(generateScreeningPractice(lessons, state), []);
-    t.mock.timers.setTime(cursor);
-    const restudy = generateScreeningPractice(lessons, state);
-    assert.deepEqual(restudy.map(({ word, historyGroup }) => [word.id, historyGroup]), [["mountains", "mistake"]]);
-    state = applyReviewResult(state, restudy, new Set(), historyContext);
-    assert.equal(state.wordStats.mountains.attempts, 2 + correctCount);
-    assert.equal(state.wordStats.mountains.mistakes, 2);
-    assert.equal(isMasteredQuestion(state.wordStats.mountains), correctCount === 3);
-  }
 
-  const againAt = cursor + 10 * dayMs;
-  t.mock.timers.setTime(againAt);
+  // 11 月 10 日 20:30 错 -> 11 月 11 日 23:59 仍在冷却；11 月 12 日 19:30（即使不足 48h）按自然日已到期！
+  t.mock.timers.setTime(localTime(2026, 11, 11, 23, 59));
+  assert.deepEqual(generateScreeningPractice(lessons, state), []);
+  t.mock.timers.setTime(localTime(2026, 11, 12, 19, 30));
+  const firstPass = generateScreeningPractice(lessons, state);
+  assert.deepEqual(firstPass.map(({ word, historyGroup }) => [word.id, historyGroup]), [["mountains", "mistake"]]);
+  state = applyReviewResult(state, firstPass, new Set(), historyContext);
+  assert.equal(state.wordStats.mountains.streak, 1);
+  assert.equal(isMasteredQuestion(state.wordStats.mountains), false);
+
+  // streak=1 冷却 5 个自然日 -> 11 月 16 日仍在冷却，11 月 17 日到期，写对后连对 2 次即掌握（无需无限还债）。
+  t.mock.timers.setTime(localTime(2026, 11, 16, 23, 59));
+  assert.deepEqual(generateScreeningPractice(lessons, state), []);
+  t.mock.timers.setTime(localTime(2026, 11, 17, 9, 0));
+  const secondPass = generateScreeningPractice(lessons, state);
+  assert.deepEqual(secondPass.map(({ word, historyGroup }) => [word.id, historyGroup]), [["mountains", "mistake"]]);
+  state = applyReviewResult(state, secondPass, new Set(), historyContext);
+  assert.equal(state.wordStats.mountains.streak, 2);
+  assert.equal(isMasteredQuestion(state.wordStats.mountains), true);
   assert.deepEqual(generateScreeningPractice(lessons, state), []);
 
+  // 已累计多对少错的旧题偶尔写错 1 次，立刻回到待巩固，2 个自然日后写对 1 次即可重新掌握。
   const lessonItems = [items[0]];
   const wrong = new Set([charReviewKey("mountains", "山")]);
-  const tied = applyReviewResult(state, lessonItems, wrong, context);
-  assert.equal(tied.wordStats.mountains.attempts, 6);
-  assert.equal(tied.wordStats.mountains.mistakes, 3);
-  assert.equal(isMasteredQuestion(tied.wordStats.mountains), false);
-
-  // 即使历史正确次数仍多于错误次数，刚写错的旧题也必须进入待巩固，2 天后写对 1 次即可重新掌握。
-  const extraCorrect = applyReviewResult(state, lessonItems, new Set(), context);
-  const slipped = applyReviewResult(extraCorrect, lessonItems, wrong, context);
-  assert.equal(slipped.wordStats.mountains.attempts, 7);
-  assert.equal(slipped.wordStats.mountains.mistakes, 3);
+  let strong = createDefaultState(progress);
+  strong.wordStats.mountains = { attempts: 5, mistakes: 1, streak: 4, lastReviewedAt: new Date(localTime(2026, 11, 17, 9, 0)).toISOString() };
+  const slipped = applyReviewResult(strong, lessonItems, wrong, context);
   assert.equal(slipped.wordStats.mountains.streak, 0);
   assert.equal(isMasteredQuestion(slipped.wordStats.mountains), false);
 
-  t.mock.timers.setTime(againAt + 2 * dayMs - 1);
-  assert.deepEqual(generateScreeningPractice(lessons, tied), []);
+  t.mock.timers.setTime(localTime(2026, 11, 18, 23, 59));
   assert.deepEqual(generateScreeningPractice(lessons, slipped), []);
-  t.mock.timers.setTime(againAt + 2 * dayMs);
-  assert.deepEqual(generateScreeningPractice(lessons, tied).map(({ word, historyGroup }) => [word.id, historyGroup]), [["mountains", "mistake"]]);
+  t.mock.timers.setTime(localTime(2026, 11, 19, 8, 0));
   const slipRestudy = generateScreeningPractice(lessons, slipped);
   assert.deepEqual(slipRestudy.map(({ word, historyGroup }) => [word.id, historyGroup]), [["mountains", "mistake"]]);
   const recovered = applyReviewResult(slipped, slipRestudy, new Set(), historyContext);
@@ -262,7 +257,7 @@ test("旧错字按新题到期复练，承接和题级错题共用配额", (t) =
   assert.equal(getItems(missed).find(({ word }) => word.id === "mountains").mistakeReview, "word");
 });
 
-test("一轮最多五道错词，新题不足不拿错词凑数，混合词也遵守间隔与配额", (t) => {
+test("新题充足时错词占 5 席，新题不足时用积压到期错词弹性补满本轮", (t) => {
   const now = new Date(2026, 10, 19, 12).getTime();
   t.mock.timers.enable({ apis: ["Date"], now });
   const oldChars = Array.from("甲乙丙丁戊己庚");
@@ -284,9 +279,10 @@ test("一轮最多五道错词，新题不足不拿错词凑数，混合词也�
   assert.ok(items.slice(5).every(({ word, historyGroup }) => (historyGroup === "recent" || historyGroup === "basic")
     && Array.from(word.text).every((char) => !oldChars.includes(char) && char !== "迟")));
 
+  // 新题只剩 2 道时，剩余空位用积压的到期错词补满，不再白白浪费轮次名额。
   for (const id of newChars.slice(2)) state.wordStats[id] = { attempts: 1, mistakes: 0, streak: 1 };
   const after = generateScreeningPractice(lessons, state);
-  assert.deepEqual(after.filter(({ historyGroup }) => historyGroup === "mistake").map(({ word }) => word.text), oldChars.slice(0, 5));
+  assert.deepEqual(after.filter(({ historyGroup }) => historyGroup === "mistake").map(({ word }) => word.text), [...oldChars, "庚果"]);
   assert.deepEqual(after.filter(({ historyGroup }) => historyGroup !== "mistake").map(({ word }) => word.text), newChars.slice(0, 2));
 });
 
@@ -313,7 +309,7 @@ test("古诗题保留题目、朝代、作者和正文，不提供历史复习�
   assert.deepEqual(generateScreeningPractice(lessons, state).map(({ word }) => word.text), ["青"]);
 });
 
-test("历史复习按原题保留语境，同字或同词的另一课题目独立计分", () => {
+test("历史复习按原题保留语境，跨课同词同拼音不重复出题", () => {
   const previous = {
     id: "previous", grade: 3, unit: 1, number: 1, title: "前课", words: [],
     textbookWords: [{ ...word("textbook", "水平", ["水", "平"]), pinyin: "shuǐ píng" }],
@@ -345,12 +341,17 @@ test("历史复习按原题保留语境，同字或同词的另一课题目独�
   assert.equal(mistakes[1].word.textbookHint, "这个〔　〕很坚固。");
   assert.equal(mistakes[1].word.lessonId, "recent");
   assert.ok(!items.some(({ word }) => word.id === "textbook-later"));
+  // 同轮已选入前课的“水平”，即使后课“水平”未默，也不在同一轮重复出现两遍。
   delete state.wordStats["textbook-later"];
   const next = generateScreeningPractice(lessons, state);
   assert.deepEqual(next.filter(({ mistakeReview }) => mistakeReview).map(({ word }) => word.id), [
     "textbook", "base",
   ]);
-  assert.ok(next.some(({ word, mistakeReview }) => word.id === "textbook-later" && !mistakeReview));
+  assert.equal(next.filter(({ word }) => word.text === "水平").length, 1);
+  // 前课“水平”掌握后，后课同词同拼音的未默副本也会跳过，避免跨课重复默写。
+  state.wordStats.textbook = { attempts: 1, mistakes: 0, streak: 1 };
+  const afterMastered = generateScreeningPractice(lessons, state);
+  assert.equal(afterMastered.some(({ word }) => word.text === "水平"), false);
 });
 
 test("历史整词不借组词引入教材范围外的字", () => {
@@ -501,8 +502,8 @@ test("部分计分且尚无整题成绩的旧题可以安排完整默写", () =>
   assert.ok(!generateScreeningPractice(lessons, graded).some(({ word }) => word.id === "partial"));
 });
 
-test("到期错题先按到期时间，再按教材课次和题序选入五个席位", () => {
-  const now = Date.UTC(2026, 10, 20, 12);
+test("到期错题先按到期时间，再按教材课次和题序排序，并在无新题时弹性补满", () => {
+  const now = new Date(2026, 10, 20, 12).getTime();
   const dayMs = 24 * 60 * 60 * 1000;
   const date = (days) => new Date(now + days * dayMs).toISOString();
   const createQuestions = (lessonId, entries) => entries.map(([id, char]) => ({ ...word(id, char, [char]), lessonId }));
@@ -527,10 +528,12 @@ test("到期错题先按到期时间，再按教材课次和题序选入五个�
     "earliest-due": { ...wrong, lastReviewedAt: date(-13) },
     cooling: { ...wrong, lastReviewedAt: date(-1) },
   };
-  const carryover = { "a-second-in-lesson": { baselineAttempts: 0, availableAt: date(-6) } };
-  const expected = ["undated", "earliest-due", "z-first-in-lesson", "a-second-in-lesson", "near-tie"];
+  const carryover = { "a-second-in-lesson": { baselineAttempts: 0, availableAt: new Date(2026, 10, 14, 0).toISOString() } };
+  const expected = ["undated", "earliest-due", "z-first-in-lesson", "a-second-in-lesson", "near-tie", "later-review", "later-mistake"];
   assert.deepEqual(generateScreeningPractice(lessons, state, 20, { now, carryover }).map(({ word, historyGroup }) => [word.id, historyGroup]),
     expected.map((id) => [id, "mistake"]));
+  assert.deepEqual(generateScreeningPractice(lessons, state, 5, { now, carryover }).map(({ word, historyGroup }) => [word.id, historyGroup]),
+    expected.slice(0, 5).map((id) => [id, "mistake"]));
   assert.deepEqual(generateScreeningPractice(lessons, state, 1, { now, carryover }).map(({ word, historyGroup }) => [word.id, historyGroup]),
     [["undated", "mistake"]]);
 });

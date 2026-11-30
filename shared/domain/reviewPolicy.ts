@@ -2,6 +2,7 @@ import type { CharacterStat, QuestionCarryover, ReviewLog, WordStat } from "../t
 
 const dayMs = 24 * 60 * 60 * 1000;
 export const masteryNetCorrect = 1;
+export const mistakeMasteryStreak = 2;
 export const historyMistakeCooldownSteps = [2, 5, 10] as const;
 export const historyMistakeCooldownDays = historyMistakeCooldownSteps[0];
 export const historyMistakeWordLimit = 5;
@@ -49,16 +50,25 @@ const reviewTime = (value?: string | null) => {
   return Number.isFinite(time) ? time : -Infinity;
 };
 
-const nextMistakeReviewTime = (stat?: WordStat) =>
-  Math.max(reviewTime(stat?.lastReviewedAt), reviewTime(stat?.lastMistakeAt)) + mistakeReviewCooldownDays(stat) * dayMs;
+const nextMistakeReviewTime = (stat?: WordStat) => {
+  const last = Math.max(reviewTime(stat?.lastReviewedAt), reviewTime(stat?.lastMistakeAt));
+  if (!Number.isFinite(last)) return last;
+  // 按本地自然日计算到期，避免晚上写错的题在两天后稍早时段被卡在等待复测。
+  const base = new Date(last);
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + mistakeReviewCooldownDays(stat)).getTime();
+};
 
 export const isHistoryCharCoolingDown = (stat?: CharacterStat) =>
   isPendingScreeningMistakeChar(stat) && nextMistakeReviewTime(stat) > Date.now();
 
 export const hasQuestionAttempt = (stat?: WordStat) => Boolean(stat && (stat.attempts > 0 || stat.lastReviewedAt));
 
-export const isMasteredQuestion = (stat?: WordStat) =>
-  Boolean(stat && netCorrectCount(stat) >= masteryNetCorrect && (stat.mistakes === 0 || stat.streak > 0));
+export const isMasteredQuestion = (stat?: WordStat) => {
+  if (!stat || stat.attempts <= 0) return false;
+  if (stat.mistakes === 0) return true;
+  // 曾写错的题：通过两轮间隔复测（连对 2 次），或累计净正确达标且最近一次写对（旧题偶错 1 次后复测过关）即掌握，避免反复还债陷阱。
+  return stat.streak >= mistakeMasteryStreak || (netCorrectCount(stat) >= masteryNetCorrect && stat.streak > 0);
+};
 
 export const isPendingQuestionMistake = (stat?: WordStat) => Boolean(stat && stat.mistakes > 0 && !isMasteredQuestion(stat));
 

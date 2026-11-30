@@ -1,9 +1,10 @@
-import { Check, Eye, EyeOff } from "lucide-react";
+import { Check, Eye, EyeOff, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { hanChars, hanLength } from "../../../shared/domain/characters.ts";
 import type { CorrectionItem } from "./types";
 import { mistakeReviewLabels } from "./types";
 import { TextbookHint } from "./TextbookHint";
+import { speakWordOnce } from "./useSpeechPlayback";
 import "./CorrectionView.css";
 
 const maxCopyRepetitions = 3;
@@ -73,34 +74,45 @@ export function CorrectionView({ items, onFinish }: { items: CorrectionItem[]; o
               <span className="correction-number">{String(index + 1).padStart(2, "0")}</span>
               {item.mistakeReview && <span className="mistake-review-label">{mistakeReviewLabels[item.mistakeReview]}</span>}
               <span>{item.wrongChars.length > 1 ? `${item.wrongChars.length} 个错字` : "1 个错字"}</span>
-              <button
-                className="correction-mask-toggle"
-                type="button"
-                aria-pressed={isHidden}
-                onClick={() => toggleHidden(item.wordId)}
-              >
-                {isHidden ? <><Eye size={14} />核对答案</> : <><EyeOff size={14} />遮住答案默 1 遍</>}
-              </button>
+              <div className="correction-card-actions">
+                {!isPoetry && (
+                  <button
+                    className="correction-speak-button"
+                    type="button"
+                    onClick={() => speakWordOnce({ text: item.text, pinyin: item.pinyin, textbookHint: item.textbookHint })}
+                  >
+                    <Volume2 size={14} />听读音
+                  </button>
+                )}
+                <button
+                  className="correction-mask-toggle"
+                  type="button"
+                  aria-pressed={isHidden}
+                  onClick={() => toggleHidden(item.wordId)}
+                >
+                  {isHidden ? <><Eye size={14} />核对答案</> : <><EyeOff size={14} />遮住答案默 1 遍</>}
+                </button>
+              </div>
             </div>
             <TextbookHint text={item.textbookHint} />
             <div className="correction-answer">
               <div className="correction-pinyin">
-                <span>{isPoetry ? "题目与正文拼音" : "拼音"}</span>
-                <p>{item.pinyin.trim() || "暂无拼音"}</p>
-                {isPoetry ? <small>朝代、作者未标注拼音</small> : null}
+                <span>{isPoetry ? (isHidden ? "题目拼音" : "题目与正文拼音") : "拼音"}</span>
+                <p>{(isPoetry && isHidden ? item.pinyin.split("\n")[0] : item.pinyin).trim() || "暂无拼音"}</p>
+                {isPoetry && !isHidden ? <small>朝代、作者未标注拼音</small> : null}
               </div>
               {isHidden ? (
                 <div className="correction-recall-box" aria-label="答案已遮住，请闭卷默写 1 遍">
                   {isPoetry ? (
                     <div className="correction-recall-lines" aria-hidden="true">
-                      {item.text.split("\n").slice(0, 6).map((_, lineIndex) => <i key={lineIndex} />)}
+                      {item.text.split("\n").map((_, lineIndex) => <i key={lineIndex} />)}
                     </div>
                   ) : (
                     <div className="correction-recall-cells" aria-hidden="true">
                       {charSlots.map((_, cellIndex) => <span key={cellIndex} />)}
                     </div>
                   )}
-                  <small>请不看答案在本子上默写 1 遍，写完点击“核对答案”</small>
+                  <small>{isPoetry ? "请根据题目拼音闭卷默写整首，写完点击“核对答案”" : "请不看答案在本子上默写 1 遍（可点“听读音”），写完点击“核对答案”"}</small>
                 </div>
               ) : (
                 <div className="correction-word" aria-label={`错题：${item.text}；错字：${item.wrongChars.join("、")}`}>

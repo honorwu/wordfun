@@ -29,11 +29,18 @@
   margin-top: 14px;
 }
 
+.correction-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.correction-speak-button,
 .correction-mask-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
   padding: 5px 11px;
   border: 1px solid #dfd3c8;
   border-radius: 999px;
@@ -42,6 +49,11 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.correction-speak-button:hover {
+  border-color: var(--purple);
+  background: #f8f4ff;
 }
 
 .correction-mask-toggle[aria-pressed="true"] {
