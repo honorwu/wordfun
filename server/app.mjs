@@ -6,14 +6,16 @@ import { sendJson } from "./http/json.mjs";
 import { serveStatic } from "./http/static.mjs";
 import { createApiHandler } from "./routes/api.mjs";
 import { createLearningService } from "./services/learning.mjs";
+import { createStrokeService } from "./services/strokes.mjs";
 
 export const createAppServer = ({
   catalogDb = requireCatalogDatabase(),
   learningDb = openLearningDatabase(),
   studentId = defaultStudentId,
   accessToken = defaultAccessToken,
+  strokes = createStrokeService(),
 } = {}) => {
-  const handleApi = createApiHandler(createLearningService({ catalogDb, learningDb, studentId }));
+  const handleApi = createApiHandler(createLearningService({ catalogDb, learningDb, studentId }), strokes);
   const server = createServer(async (request, response) => {
     try {
       let url;

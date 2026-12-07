@@ -1,4 +1,5 @@
 import { readBody, sendJson } from "../http/json.mjs";
+import { createStrokeService } from "../services/strokes.mjs";
 
 const decodeParam = (value) => {
   try {
@@ -8,9 +9,18 @@ const decodeParam = (value) => {
   }
 };
 
-export const createApiHandler = (learning) => async (request, response, url) => {
+export const createApiHandler = (learning, strokes = createStrokeService()) => async (request, response, url) => {
   if (request.method === "GET" && url.pathname === "/api/health") {
     return sendJson(response, 200, { ok: true }, request);
+  }
+  const strokeMatch = url.pathname.match(/^\/api\/strokes\/([^/]+)$/);
+  if (request.method === "GET" && strokeMatch) {
+    const char = decodeParam(strokeMatch[1]);
+    const data = strokes.getStrokeData(char);
+    if (!data) {
+      return sendJson(response, 404, { error: "暂无笔顺数据" }, request);
+    }
+    return sendJson(response, 200, data, request, { cacheControl: "public, max-age=31536000, immutable" });
   }
   if (request.method === "GET" && url.pathname === "/api/app-data") {
     return sendJson(response, 200, learning.appData(), request);

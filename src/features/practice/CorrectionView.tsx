@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { hanChars, hanLength } from "../../../shared/domain/characters.ts";
 import type { CorrectionItem } from "./types";
 import { mistakeReviewLabels } from "./types";
+import { StrokeOrderPanel } from "./StrokeOrderPanel";
 import { TextbookHint } from "./TextbookHint";
 import { speakWordOnce } from "./useSpeechPlayback";
 import "./CorrectionView.css";
@@ -123,6 +124,9 @@ export function CorrectionView({ items, onFinish }: { items: CorrectionItem[]; o
                 </div>
               )}
             </div>
+            {!isHidden && item.wrongChars.length > 0 ? (
+              <StrokeOrderPanel chars={item.wrongChars} />
+            ) : null}
             <div className="correction-error-list">
               <div className="correction-error-detail">
                 <div className="correction-requirement">

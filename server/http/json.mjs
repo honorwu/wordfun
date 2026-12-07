@@ -26,9 +26,9 @@ export const readBody = async (request) => {
   }
 };
 
-export const sendJson = async (response, status, payload, request) => {
+export const sendJson = async (response, status, payload, request, { cacheControl = "no-store" } = {}) => {
   let body = Buffer.from(JSON.stringify(payload));
-  const headers = { "content-type": "application/json;charset=utf-8", "cache-control": "no-store", vary: "Accept-Encoding" };
+  const headers = { "content-type": "application/json;charset=utf-8", "cache-control": cacheControl, vary: "Accept-Encoding" };
   const acceptsGzip = (request?.headers["accept-encoding"] ?? "").split(",").some((entry) => {
     const [encoding, ...params] = entry.trim().split(";");
     const quality = params.find((param) => param.trim().startsWith("q="));

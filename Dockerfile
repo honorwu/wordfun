@@ -18,6 +18,7 @@ ENV NODE_ENV=production \
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules/pinyin-pro ./node_modules/pinyin-pro
+COPY --from=builder /app/node_modules/hanzi-writer-data ./node_modules/hanzi-writer-data
 COPY server ./server
 COPY shared ./shared
 COPY data/ziqu-catalog.sqlite ./data/ziqu-catalog.sqlite
