@@ -16,7 +16,6 @@ export function useAppController() {
   const [roundId, setRoundId] = useState(0);
   const [phase, setPhase] = useState<PracticePhase>("dictating");
   const [wrongCharKeys, setWrongCharKeys] = useState<Set<string>>(() => new Set());
-  const [pinyinShownWordIds, setPinyinShownWordIds] = useState<Set<string>>(() => new Set());
   const [correctionItems, setCorrectionItems] = useState<CorrectionItem[]>([]);
   const [savedMessage, setSavedMessage] = useState("");
   const [lastResult, setLastResult] = useState({ total: 0, wrongQuestions: 0, wrongChars: 0, conqueredMistakes: 0 });
@@ -43,7 +42,6 @@ export function useAppController() {
     setRoundId((current) => current + 1);
     setPhase("dictating");
     setWrongCharKeys(new Set());
-    setPinyinShownWordIds(new Set());
     setCorrectionItems([]);
     setLastResult({ total: 0, wrongQuestions: 0, wrongChars: 0, conqueredMistakes: 0 });
   };
@@ -138,7 +136,6 @@ export function useAppController() {
       conqueredMistakes,
     });
     setWrongCharKeys(new Set());
-    setPinyinShownWordIds(new Set());
     setPhase(nextCorrectionItems.length > 0 ? "correcting" : "done");
     setSavedMessage(nextCorrectionItems.length > 0 ? "批改完成，请完成订正" : "批改完成");
     window.setTimeout(() => setSavedMessage(""), 1800);
@@ -173,7 +170,7 @@ export function useAppController() {
       loadError: practiceError,
       waitingForSave: practiceWaitingForSave,
       onRetry: retryLoad,
-      correctionItems, pinyinShownWordIds, lastResult,
+      correctionItems, lastResult,
       lesson: selectedLesson,
       lessons: allLessons,
       mode: practiceMode,
@@ -182,7 +179,6 @@ export function useAppController() {
         setPhase("done");
         window.scrollTo({ top: 0, behavior: "smooth" });
       },
-      onShowPinyin: (wordId) => setPinyinShownWordIds((current) => new Set(current).add(wordId)),
       onRestart: () => resetPractice(practiceMode),
       onSave: saveReview,
       onSelectLesson: setProgress,

@@ -98,7 +98,7 @@ export function useSpeechPlayback({
 
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       setSpeechPlayback(idleSpeechPlayback);
-      setSpeechError("当前浏览器不支持语音播报，可点击“显示拼音”辅助默写。");
+      setSpeechError("当前浏览器不支持语音播报，可直接看拼音辅助默写。");
       return;
     }
 
@@ -181,7 +181,7 @@ export function useSpeechPlayback({
       utterance.onend = () => settlePass(true);
       utterance.onerror = (event) => {
         if (speechRequestRef.current === requestId && event.error !== "canceled" && event.error !== "interrupted") {
-          setSpeechError("语音播放失败，请检查系统声音与中文语音包，或点击“显示拼音”辅助默写。");
+          setSpeechError("语音播放失败，请检查系统声音与中文语音包，也可直接看拼音辅助默写。");
         }
         settlePass(false);
       };
@@ -190,7 +190,7 @@ export function useSpeechPlayback({
       try {
         window.speechSynthesis.speak(utterance);
       } catch {
-        setSpeechError("语音播放未能启动，请重试或点击“显示拼音”辅助默写。");
+        setSpeechError("语音播放未能启动，请重试或直接看拼音辅助默写。");
         settlePass(false);
         return;
       }

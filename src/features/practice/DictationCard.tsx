@@ -1,4 +1,4 @@
-import { Check, Eye, Volume2, X } from "lucide-react";
+import { Check, Volume2, X } from "lucide-react";
 import type { DictationWord, PracticeItem, WordIssue, WordIssueKind } from "../../../shared/types.ts";
 import type { SpeechPlayback } from "./types";
 import { mistakeReviewLabels } from "./types";
@@ -27,10 +27,8 @@ export function DictationCard({
   question: DictationQuestion;
   dictation?: {
     active: boolean;
-    pinyinShown: boolean;
     maskedHint?: string;
     onActivate: () => void;
-    onShowPinyin: () => void;
     onTogglePlayback: () => void;
     playback: SpeechPlayback;
   };
@@ -86,19 +84,6 @@ export function DictationCard({
         >
           <Volume2 size={19} />{playbackLabel}
         </button>
-        <button
-          className="pinyin-button"
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            event.currentTarget.blur();
-            dictation.onActivate();
-            dictation.onShowPinyin();
-          }}
-          disabled={dictation.pinyinShown}
-        >
-          <Eye size={17} />{dictation.pinyinShown ? "拼音已显示" : "显示拼音"}
-        </button>
       </div>}
       <TextbookHint text={dictation?.maskedHint ?? word.textbookHint} />
       <div className="word-cells" aria-label={`第 ${index + 1} 题`}>
@@ -107,7 +92,7 @@ export function DictationCard({
           const mark = marks[charIndex];
           return (
             <div className={mark?.wrong ? "word-cell wrong" : "word-cell"} key={`${char}-${charIndex}`}>
-              {(review || dictation?.pinyinShown) && <span className="pinyin">{syllables[charIndex]}</span>}
+              <span className="pinyin">{syllables[charIndex]}</span>
               {mark ? (
                 <button type="button" className={mark.pending ? "pending-wrong" : undefined} {...mark.props}>
                   <strong>{char}</strong><small>{mark.label}</small>

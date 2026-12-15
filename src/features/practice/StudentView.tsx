@@ -19,7 +19,6 @@ export interface StudentViewProps {
   waitingForSave: boolean;
   onRetry: () => void;
   correctionItems: CorrectionItem[];
-  pinyinShownWordIds: ReadonlySet<string>;
   items: PracticeItem[];
   masks?: PracticeMasks;
   lastResult: { total: number; wrongQuestions: number; wrongChars: number; conqueredMistakes: number };
@@ -28,7 +27,6 @@ export interface StudentViewProps {
   mode: PracticeMode;
   onFinish: () => void;
   onFinishCorrection: () => void;
-  onShowPinyin: (wordId: string) => void;
   onRestart: () => void;
   onSave: () => void;
   onSelectLesson: (lesson: LessonSummary) => void;
@@ -47,7 +45,6 @@ export function StudentView({
   waitingForSave,
   onRetry,
   correctionItems,
-  pinyinShownWordIds,
   items,
   masks,
   lastResult,
@@ -56,7 +53,6 @@ export function StudentView({
   mode,
   onFinish,
   onFinishCorrection,
-  onShowPinyin,
   onRestart,
   onSave,
   onSelectLesson,
@@ -414,10 +410,8 @@ export function StudentView({
                   dictation={{
                     active: index === safeActiveItemIndex,
                     maskedHint: maskedHints.get(question.word.id),
-                    pinyinShown: pinyinShownWordIds.has(question.word.id),
                     onActivate: () => activateItem(index),
                     onTogglePlayback: () => void startDoublePlayback(index),
-                    onShowPinyin: () => onShowPinyin(question.word.id),
                     playback: speechPlayback.index === index ? speechPlayback : idleSpeechPlayback,
                   }}
                 />

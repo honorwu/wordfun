@@ -898,25 +898,6 @@ select:focus-visible {
   animation: listen-pulse 800ms ease-in-out infinite alternate;
 }
 
-.pinyin-button {
-  border: 1px solid #ded8cb;
-  color: #766e62;
-  background: #fffdf8;
-}
-
-.pinyin-button:hover:not(:disabled) {
-  border-color: #b8ac93;
-  background: #f7f2e8;
-}
-
-.pinyin-button:disabled {
-  color: var(--practice-dark, #4d8b79);
-  border-color: var(--practice-line, #cde5dd);
-  background: var(--practice-soft, #eef8f4);
-  cursor: default;
-  opacity: 1;
-}
-
 @keyframes listen-pulse {
   from { transform: scale(0.9); }
   to { transform: scale(1.12); }

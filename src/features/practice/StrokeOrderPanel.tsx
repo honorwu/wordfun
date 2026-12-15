@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { loadStrokeData, type StrokeCharacterData } from "../../lib/strokeData";
 import "./StrokeOrderPanel.css";
 
-const writerSize = 112;
-const writerPadding = 10;
-const stepTileSize = 36;
-const stepTransform = HanziWriter.getScalingTransform(stepTileSize, stepTileSize, 3).transform;
+const writerSize = 140;
+const writerPadding = 12;
+const stepTileSize = 54;
+const stepTransform = HanziWriter.getScalingTransform(stepTileSize, stepTileSize, 4).transform;
 
 type LoadState =
   | { status: "loading"; char: string }
