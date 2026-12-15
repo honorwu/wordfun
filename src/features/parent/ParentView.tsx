@@ -1,12 +1,18 @@
-import { BookOpenCheck, ChartNoAxesCombined, Flag, History } from "lucide-react";
+import { BookOpenCheck, ChartNoAxesCombined, ChevronRight, Flag, History } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { AppState, DictationWord, LessonSummary, QuestionCarryover } from "../../../shared/types.ts";
+import { lessonOrder } from "../../../shared/domain/catalog.ts";
 import type { MissedWrongCharCorrection } from "../../../shared/domain/reviews.ts";
-import { canSupplementReview, isQuestionCarryoverActive, reviewCorrectionWindowMs } from "../../../shared/domain/reviewPolicy.ts";
+import {
+  canSupplementReview,
+  isMasteredChar,
+  isMasteredQuestion,
+  isQuestionCarryoverActive,
+  reviewCorrectionWindowMs,
+} from "../../../shared/domain/reviewPolicy.ts";
 import { WordIssuesPanel } from "../../components/WordIssues";
 import { lessonLabel } from "../../lib/lessonPresentation";
 import { localDateKey } from "../../lib/dates";
-import { CheckinCalendar } from "./CheckinCalendar";
 import { MistakeNotebook } from "./MistakeNotebook";
 import { PracticeRecords } from "./PracticeRecords";
 import { QuestionMasteryPanel } from "./QuestionMasteryPanel";
@@ -82,6 +88,44 @@ export function ParentView({
       : [];
   }), [questions, lessonsById, state.wordStats, reviewCarryover]);
 
+  const overview = useMemo(() => {
+    const today = new Date();
+    const todayKey = localDateKey(today);
+    const weekStartKey = localDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6));
+    const todayPracticeCount = activityByDate.get(todayKey) ?? 0;
+    const totalPracticeCount = Array.from(activityByDate.values()).reduce((sum, count) => sum + count, 0);
+    const recentCheckinDays = Array.from(activityByDate.keys()).filter((day) => day >= weekStartKey && day <= todayKey).length;
+    const totalQuestionAttempts = scoredQuestions.reduce((total, { stat }) => total + stat.attempts, 0);
+    const totalQuestionMistakes = scoredQuestions.reduce((total, { stat }) => total + stat.mistakes, 0);
+    const accuracy = totalQuestionAttempts > 0
+      ? Math.max(0, Math.round(((totalQuestionAttempts - totalQuestionMistakes) / totalQuestionAttempts) * 100))
+      : null;
+
+    const courseOrder = lessonOrder(selectedLesson);
+    const pendingMistakeIds = new Set(
+      scoredQuestions
+        .filter(({ lesson, stat }) => stat.mistakes > 0 && !isMasteredQuestion(stat) && lessonOrder(lesson) <= courseOrder)
+        .map(({ question }) => question.id),
+    );
+    for (const { question, lesson } of carriedQuestions) {
+      if (lessonOrder(lesson) <= courseOrder) pendingMistakeIds.add(question.id);
+    }
+    const pendingWeakCharCount = Object.values(state.charStats)
+      .filter((stat) => stat.mistakes > 0 && !isMasteredChar(stat)).length;
+    const pendingIssueCount = state.wordIssues.filter((issue) => !issue.resolvedAt).length;
+
+    return {
+      todayPracticeCount,
+      totalPracticeCount,
+      recentCheckinDays,
+      totalQuestionAttempts,
+      accuracy,
+      pendingMistakeCount: pendingMistakeIds.size,
+      pendingWeakCharCount,
+      pendingIssueCount,
+    };
+  }, [activityByDate, scoredQuestions, carriedQuestions, selectedLesson, state.charStats, state.wordIssues]);
+
   useEffect(() => {
     if (section !== "records") return;
     const refreshCorrectionTime = () => setCorrectionNow(Date.now());
@@ -102,6 +146,11 @@ export function ParentView({
       window.removeEventListener("focus", refreshCorrectionTime);
     };
   }, [correctionNow, section, state.logs]);
+
+  const openSection = (nextSection: typeof sections[number]["id"]) => {
+    if (nextSection === "records") setCorrectionNow(Date.now());
+    setSection(nextSection);
+  };
 
   return (
     <>
@@ -130,19 +179,66 @@ export function ParentView({
           <div className="current-course"><span>当前课次</span><strong>{lessonLabel(selectedLesson)}</strong></div>
         </div>
         <nav className="parent-nav" aria-label="家长看板分区">
-          {sections.map(({ id, label, icon: Icon }) => (
-            <button type="button" key={id} aria-current={section === id ? "page" : undefined} onClick={() => {
-              if (id === "records") setCorrectionNow(Date.now());
-              setSection(id);
-            }}>
-              <Icon size={17} aria-hidden="true" />{label}
-            </button>
-          ))}
+          {sections.map(({ id, label, icon: Icon }) => {
+            const badgeCount = id === "mistakes"
+              ? overview.pendingMistakeCount
+              : id === "issues"
+                ? overview.pendingIssueCount
+                : 0;
+            return (
+              <button type="button" key={id} aria-current={section === id ? "page" : undefined} onClick={() => openSection(id)}>
+                <Icon size={17} aria-hidden="true" />
+                <span>{label}</span>
+                {badgeCount > 0 ? (
+                  <span className={`parent-nav-badge ${id === "issues" ? "is-alert" : ""}`}>{badgeCount}</span>
+                ) : null}
+              </button>
+            );
+          })}
         </nav>
 
         {section === "progress" && (
           <div className="parent-progress-grid">
-            <CheckinCalendar activityByDate={activityByDate} />
+            <div className="parent-overview-grid" aria-label="学习概览">
+              <button
+                type="button"
+                className="panel overview-card is-link"
+                onClick={() => openSection("records")}
+              >
+                <span className="overview-card-label">今日默写<ChevronRight size={15} aria-hidden="true" /></span>
+                <strong className="overview-card-value">{overview.todayPracticeCount}<small>题次</small></strong>
+                <span className="overview-card-note">
+                  {overview.todayPracticeCount > 0 ? "今日已打卡" : "今日未默写"} · 近 7 天打卡 {overview.recentCheckinDays} 天
+                </span>
+              </button>
+              <button
+                type="button"
+                className="panel overview-card is-link"
+                onClick={() => openSection("records")}
+              >
+                <span className="overview-card-label">累计打卡<ChevronRight size={15} aria-hidden="true" /></span>
+                <strong className="overview-card-value">{activityByDate.size}<small>天</small></strong>
+                <span className="overview-card-note">累计默写 {overview.totalPracticeCount} 题次 · 查看日历</span>
+              </button>
+              <div className="panel overview-card" title={`当前题库共 ${overview.totalQuestionAttempts} 次整题判定`}>
+                <span className="overview-card-label">整题正确率</span>
+                <strong className="overview-card-value">{overview.accuracy === null ? "—" : `${overview.accuracy}%`}</strong>
+                <span className="overview-card-note">
+                  {overview.totalQuestionAttempts > 0 ? `当前题库共 ${overview.totalQuestionAttempts} 次判定` : "还没有整题批改记录"}
+                </span>
+              </div>
+              <button
+                type="button"
+                className={`panel overview-card is-link ${overview.pendingMistakeCount > 0 ? "is-attention" : ""}`}
+                onClick={() => openSection("mistakes")}
+              >
+                <span className="overview-card-label">待巩固错题<ChevronRight size={15} aria-hidden="true" /></span>
+                <strong className="overview-card-value">{overview.pendingMistakeCount}<small>题</small></strong>
+                <span className="overview-card-note">
+                  {overview.pendingWeakCharCount > 0 ? `高频易错字 ${overview.pendingWeakCharCount} 个` : "当前进度暂无待巩固错字"}
+                </span>
+              </button>
+            </div>
             <QuestionMasteryPanel
               charStats={state.charStats}
               lessons={lessons}
@@ -175,10 +271,10 @@ export function ParentView({
           <PracticeRecords
             logs={state.logs}
             activityByDate={activityByDate}
+            recentCheckinDays={overview.recentCheckinDays}
             correctionNow={correctionNow}
             lessons={lessons}
             wordById={wordById}
-            scoredQuestions={scoredQuestions}
             onOpenReview={(id) => {
               setCorrectionNow(Date.now());
               setActiveReviewId(id);
