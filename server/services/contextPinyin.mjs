@@ -126,6 +126,9 @@ const reviewedPhrases = Object.entries({
   独在异乡为异客: ["为", "wéi"],
   一道残阳铺水中: ["铺", "pū"],
   只缘身在此山中: ["只", "zhǐ"],
+  足跌没水中: ["没", "mò"],
+  而身为宋国笑: ["为", "wéi"],
+  故为精卫: ["为", "wéi"],
   叽叽喳喳: ["叽叽喳喳", "jī jī zhā zhā"],
 }).map(([phrase, [word, reading]]) => ({
   phrase,

@@ -296,15 +296,30 @@ test("古诗题保留题目、朝代、作者和正文，不提供历史复习�
       lines: [{ text: "青峰。", pinyin: "qīng fēng" }],
     }],
   };
+  const prose = {
+    id: "prose", grade: 3, unit: 1, number: 2, title: "道旁李", lessonKind: "classical_prose",
+    words: [{ ...word("prose-word", "道旁", ["道", "旁"]), lessonId: "prose", pinyin: "dào páng" }],
+    dictationWords: [{ ...word("poem-prose", "道旁李\n树在道边而多子。", ["道", "旁", "李", "树", "在", "边", "而", "多", "子"]), lessonId: "prose", pinyin: "dào páng lǐ\nshù zài dào biān ér duō zǐ" }],
+    classicalTexts: [{
+      id: "prose", title: "道旁李", kind: "prose", titlePinyin: "dào páng lǐ",
+      lines: [{ text: "树在道边而多子。", pinyin: "shù zài dào biān ér duō zǐ" }],
+    }],
+  };
   const lessons = withStoredQuestions([
     { id: "previous", grade: 3, unit: 1, number: 1, title: "前课", words: [word("green", "青", ["青"])] },
     poetry,
+    prose,
     { id: "current", grade: 3, unit: 1, number: 3, title: "本课", words: [] },
   ]);
   const poemItems = generatePoetryPractice(poetry);
   assert.deepEqual(poemItems.map(({ word }) => word.text), ["登山\n唐\n诗人\n青峰。"]);
+  assert.deepEqual(poemItems[0].reasons, ["古诗全文默写"]);
+  const proseItems = generatePoetryPractice(prose);
+  assert.deepEqual(proseItems.map(({ word }) => word.text), ["道旁李\n树在道边而多子。"]);
+  assert.deepEqual(proseItems[0].reasons, ["古文全文默写"]);
   const state = createDefaultState(progress);
   state.wordStats["poem-poem"] = { attempts: 1, mistakes: 1, streak: 0 };
+  state.wordStats["poem-prose"] = { attempts: 1, mistakes: 1, streak: 0 };
   assert.deepEqual(getScreeningTargetChars(lessons, progress), ["青"]);
   assert.deepEqual(generateScreeningPractice(lessons, state).map(({ word }) => word.text), ["青"]);
 });

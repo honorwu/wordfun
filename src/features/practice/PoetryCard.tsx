@@ -14,6 +14,7 @@ export function PoetryCard({
   wordId: string;
   review?: CardReview;
 }) {
+  const isProse = poem.kind === "prose";
   const byline = `${poem.dynasty ? `〔${poem.dynasty}〕` : ""}${poem.author ?? ""}`;
   const marks = new Map(review ? uniqueChars(hanChars([poem.title, byline, ...poem.lines.map((line) => line.text)].join("")))
     .map((char) => [char, reviewMark(review, wordId, char)]) : []);
@@ -37,7 +38,7 @@ export function PoetryCard({
     <article className={`poetry-card ${review ? "revealed" : ""} ${wrongCount > 0 ? "has-wrong" : ""}`}>
       <div className="card-meta">
         <span className="question-number">{String(index + 1).padStart(2, "0")}</span>
-        <span>古诗背诵默写</span>
+        <span>{isProse ? "古文背诵默写" : "古诗背诵默写"}</span>
         {review && <b>{wrongCount > 0 ? `${wrongCount} 个错字` : review.result ?? "待批改"}</b>}
       </div>
       <header className={`poetry-title ${review ? "answer-title" : "prompt-title"}`}>
@@ -67,7 +68,7 @@ export function PoetryCard({
       ) : (
         <div className="poetry-memory-prompt">
           <BookOpen size={28} />
-          <strong>请默写题目、朝代、作者和全文</strong>
+          <strong>{isProse ? "请默写题目和全文" : "请默写题目、朝代、作者和全文"}</strong>
           <span>只提供题目拼音 · 不播放语音</span>
           <div className="poetry-writing-lines" aria-hidden="true">
             {poem.lines.map((_, lineIndex) => <i key={lineIndex} />)}

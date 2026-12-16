@@ -41,15 +41,15 @@ const writeCatalog = (db, { lessons, sources, wordSource }) => {
           JSON.stringify([...new Set(hanChars(entry.text))]), hint, wordSource, entry.sourceRow, sourceDetails, null);
       }
       for (const [order, poem] of poems.entries()) {
-        const { title, titlePinyin, author, dynasty, lines } = poem;
+        const { title, titlePinyin, author, dynasty, lines, kind: classicalKind } = poem;
         const poemId = stableId("textbook-classical", id, title);
         const text = lines.map((line) => line.text).join("\n");
         const pinyin = lines.map((line) => line.pinyin).join("\n");
         const targets = [...new Set(hanChars([title, dynasty, author, text].filter(Boolean).join("\n")))];
         insertQuestion.run(`poem-${poemId}`, id, words.length + order, "poem", text, pinyin, JSON.stringify(targets), null,
-          source, 1, null, JSON.stringify({ title, titlePinyin, author, dynasty }));
+          source, 1, null, JSON.stringify({ title, titlePinyin, author, dynasty, ...(classicalKind && { kind: classicalKind }) }));
       }
-      if (kind === "classical_poetry") continue;
+      if (kind === "classical_poetry" || kind === "classical_prose") continue;
 
       const supplements = compileSupplementWords(lesson, reviewedPrompts.get(id) ?? []);
       for (const [index, { prompt, targets }] of supplements.entries()) {

@@ -4,7 +4,7 @@ import { hanChars } from "./materials.mjs";
 const approved = JSON.parse(readFileSync(new URL("./reviewed-prompts.json", import.meta.url), "utf8"));
 
 export const resolveReviewedPrompts = (lessons, sources) => {
-  const lessonsByFile = new Map(lessons.filter((lesson) => lesson.kind !== "classical_poetry").map((lesson) => [lesson.source, lesson]));
+  const lessonsByFile = new Map(lessons.filter((lesson) => lesson.kind !== "classical_poetry" && lesson.kind !== "classical_prose").map((lesson) => [lesson.source, lesson]));
   const seen = new Set();
   return approved.map((entry) => {
     const { file, rows, char, word, pinyin, hint, kind, source } = entry;

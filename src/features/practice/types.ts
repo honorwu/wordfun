@@ -13,6 +13,7 @@ export type CorrectionItem = {
   mistakeReview?: PracticeItem["mistakeReview"];
   mistakeCount: number;
   wrongChars: string[];
+  classicalKind?: "poetry" | "prose";
 };
 export type PlaybackStage = "idle" | "first" | "waiting" | "second";
 export type SpeechPlayback = { index: number | null; stage: PlaybackStage; countdown: number };

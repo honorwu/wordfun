@@ -57,13 +57,15 @@ const readList = (content, column, source) => {
   return items;
 };
 
+const splitSentences = (text) => text.match(/[^。？！]+[。？！]”*/gu)?.map((line) => line.trim()).filter(Boolean) ?? [text];
+
 const readPoems = (content, title, garden) => {
   const body = content.split(/^## 写字表\s*$/mu)[0];
   const blocks = body.split(/^### /mu).slice(1).map((section) => section.split("\n").map((line) => line.trim()));
   const grouped = /^古诗[二三]首$/u.test(title);
   const poems = [];
-  for (const [heading, ...lines] of blocks) {
-    if (!grouped && !(garden && /日积月累/u.test(heading))) continue;
+  for (const [, ...lines] of blocks) {
+    if (!grouped && !garden) continue;
     let previous = "";
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
@@ -73,7 +75,8 @@ const readPoems = (content, title, garden) => {
         const poemTitle = previous;
         const poemLines = lines.slice(index + 1).map((value) => value.trimStart()).filter(Boolean);
         const boundary = poemLines.findIndex((value) => !/^[\p{Script=Han}，。？！、；：]+$/u.test(value) || !/[，。？！；]$/u.test(value));
-        const text = boundary < 0 ? poemLines : poemLines.slice(0, boundary);
+        const rawText = boundary < 0 ? poemLines : poemLines.slice(0, boundary);
+        const text = rawText.length === 1 ? splitSentences(rawText[0]) : rawText;
         requireValue(poemTitle && text.length, `${title} 的古诗缺少题目或正文`);
         poems.push({ title: poemTitle, titlePinyin: phonetics(poemTitle), dynasty: attribution[1] ?? attribution[3], author: attribution[2] ?? null,
           lines: text.map((value) => ({ text: value, pinyin: phonetics(value) })) });
@@ -83,6 +86,23 @@ const readPoems = (content, title, garden) => {
   }
   if (grouped) requireValue(poems.length === (title.includes("二") ? 2 : 3), `${title} 的古诗首数不符`);
   return poems;
+};
+
+const readProse = (content, title) => {
+  const body = content.split(/^## 写字表\s*$/mu)[0];
+  const blocks = body.split(/^### /mu).slice(1).map((section) => section.split("\n").map((line) => line.trim()));
+  const paragraphs = blocks.flatMap(([heading, ...lines]) =>
+    /^课文原文/u.test(heading) ? lines.filter(Boolean) : []);
+  const text = paragraphs.flatMap(splitSentences);
+  requireValue(text.length > 0, `${title} 的古文缺少正文`);
+  return {
+    title,
+    titlePinyin: phonetics(title),
+    dynasty: null,
+    author: null,
+    kind: "prose",
+    lines: text.map((value) => ({ text: value, pinyin: phonetics(value) })),
+  };
 };
 
 export const readMaterials = (root) => {
@@ -127,12 +147,14 @@ export const readMaterials = (root) => {
       const garden = title.startsWith("语文园地");
       const poems = readPoems(content, title, garden);
       const grouped = /^古诗[二三]首$/u.test(title);
+      const section = metadata.get("篇目类型");
+      const prose = !grouped && !garden && section === "课文" && listedWords.length === 0 && /选自《/u.test(content);
       const lessonNumber = Number(metadata.get("篇目序号")?.match(/\d+/u)?.[0] ?? sequence);
       const id = stableId("textbook-lesson", grade, term, unit, title);
       sources.set(source, { content, grade, term });
       lessons.push({ id, grade, term, unit, unitIndex, title, source, chars, words, book, rawTitle, content,
-        number: lessonNumber, sortOrder: Number(sequence), kind: grouped ? "classical_poetry" : garden ? "garden" : "regular",
-        section: metadata.get("篇目类型"), poems: grouped ? poems : [],
+        number: lessonNumber, sortOrder: Number(sequence), kind: grouped ? "classical_poetry" : prose ? "classical_prose" : garden ? "garden" : "regular",
+        section, poems: grouped ? poems : prose ? [readProse(content, title)] : [],
         supplementPrompts: [] });
       if (!grouped) {
         for (const [index, poem] of poems.entries()) {
@@ -153,7 +175,7 @@ export const readMaterials = (root) => {
     }
   }
   for (const lesson of lessons) {
-    if (lesson.kind === "classical_poetry") continue;
+    if (lesson.kind === "classical_poetry" || lesson.kind === "classical_prose") continue;
     const currentRank = lessonRank(lesson);
     const futureChars = new Set([...firstSeenOrder.entries()].filter(([, rank]) => rank > currentRank).map(([char]) => char));
     lesson.supplementPrompts = buildSupplementPrompts({

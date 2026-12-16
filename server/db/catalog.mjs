@@ -1,3 +1,4 @@
+import { isClassicalLesson } from "../../shared/domain/catalog.ts";
 import { allRows } from "./query.mjs";
 
 export const getLessons = (catalogDb) => {
@@ -50,10 +51,14 @@ export const getLessons = (catalogDb) => {
       };
       if (row.kind === "textbook") textbookWords.push(word);
       if (row.kind === "poem") {
-        const { title, titlePinyin, author, dynasty } = JSON.parse(row.poem);
+        const { title, titlePinyin, author, dynasty, kind: classicalKind } = JSON.parse(row.poem);
         const linePinyin = row.pinyin.split("\n");
         const lines = row.text.split("\n").map((text, index) => ({ text, pinyin: linePinyin[index] ?? "" }));
-        word.poem = { id: row.id.slice("poem-".length), title, titlePinyin, ...(author && { author }), ...(dynasty && { dynasty }), lines };
+        word.poem = {
+          id: row.id.slice("poem-".length), title, titlePinyin,
+          ...(classicalKind && { kind: classicalKind }),
+          ...(author && { author }), ...(dynasty && { dynasty }), lines,
+        };
         classicalTexts.push(word.poem);
         word.text = [title, dynasty, author, row.text].filter(Boolean).join("\n");
         word.pinyin = [titlePinyin, row.pinyin].filter(Boolean).join("\n");
@@ -71,7 +76,7 @@ export const getLessons = (catalogDb) => {
       sortOrder: lesson.sort_order,
       title,
       lessonKind: lesson.lesson_kind,
-      directDictation: lesson.lesson_kind === "classical_poetry",
+      directDictation: isClassicalLesson({ lessonKind: lesson.lesson_kind }),
       words,
       textbookWords,
       dictationWords,

@@ -3,14 +3,14 @@ import { getLessons, requireCatalogDatabase } from "../server/db.mjs";
 import { hanLength } from "../shared/domain/characters.ts";
 import {
   applyReviewResult, charReviewKey, generateCurrentLessonPractice, generateScreeningPractice,
-  getScreeningTargetChars, fullDictationCharsForWord, lessonOrder,
+  getScreeningTargetChars, fullDictationCharsForWord, isVocabularyLesson, lessonOrder,
 } from "../shared/domain/index.ts";
 import { getScreeningQuestions } from "../shared/domain/practice.ts";
 const catalogDb = requireCatalogDatabase();
 
 try {
   const lessons = getLessons(catalogDb);
-  const regularLessons = lessons.filter((lesson) => lesson.lessonKind !== "classical_poetry");
+  const regularLessons = lessons.filter(isVocabularyLesson);
   const duplicatePrompts = [];
   const coverageErrors = [];
   const textbookErrors = [];

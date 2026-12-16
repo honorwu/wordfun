@@ -2,7 +2,7 @@ import { BookOpen, Check, ChevronRight, ClipboardCheck, History, Sparkles } from
 import { useEffect, useMemo, useState } from "react";
 import type { DictationWord, Grade, LessonSummary, PracticeItem, PracticeLesson, PracticeMasks, PracticeStats, WordIssue, WordIssueKind } from "../../../shared/types.ts";
 import type { PracticeMode, PracticePhase, CorrectionItem } from "./types";
-import { historyMistakeCooldownSteps, historyRoundWordLimit } from "../../../shared/domain/index.ts";
+import { historyMistakeCooldownSteps, historyRoundWordLimit, isClassicalLesson } from "../../../shared/domain/index.ts";
 import { findWordIssue } from "../../../shared/domain/wordIssues.ts";
 import { gradeNames } from "../../data/metadata";
 import { termLabel, lessonNumberLabel, shortBookLabel, availableGrades } from "../../lib/lessonPresentation";
@@ -80,7 +80,10 @@ export function StudentView({
     if (historyGroup) historyCounts[historyGroup]++;
   }
   const safeActiveItemIndex = Math.max(0, Math.min(activeItemIndex, Math.max(0, items.length - 1)));
-  const isPoetryMode = mode === "lesson" && lesson.lessonKind === "classical_poetry";
+  const lessonIsClassical = isClassicalLesson(lesson);
+  const lessonIsProse = lesson.lessonKind === "classical_prose";
+  const isPoetryMode = mode === "lesson" && lessonIsClassical;
+  const isProseMode = mode === "lesson" && lessonIsProse;
   const { speechPlayback, speechError, clearSpeechError, stopPlayback, startDoublePlayback } = useSpeechPlayback({
     items, isPoetryMode, phase, onActivate: setActiveItemIndex, rate: speechRate, autoAdvance,
   });
@@ -104,7 +107,11 @@ export function StudentView({
   const lessonChoices = useMemo(() => lessons
     .filter((entry) => entry.grade === lesson.grade && entry.unit === lesson.unit)
     .map((entry) => {
-      const pendingLabel = entry.lessonKind === "classical_poetry" ? "古诗默写" : `第${entry.number}课`;
+      const pendingLabel = entry.lessonKind === "classical_poetry"
+        ? "古诗默写"
+        : entry.lessonKind === "classical_prose"
+          ? "古文默写"
+          : `第${entry.number}课`;
       const maskedTitle = activeMasks?.lessonTitles[entry.id] ?? entry.title;
       const label = awaitingRound ? pendingLabel : lessonNumberLabel(entry, maskedTitle);
       return { id: entry.id, label };
@@ -278,7 +285,7 @@ export function StudentView({
       <div className="practice-tabs" role="group" aria-label="复习方式">
         <button className="lesson-mode" aria-pressed={mode === "lesson"} type="button" onClick={() => onSelectMode("lesson")}>
           <span className="practice-tab-icon"><BookOpen size={18} aria-hidden="true" /></span>
-          <span className="practice-tab-label"><strong>当课复习</strong><small>本课词语和生字</small></span>
+          <span className="practice-tab-label"><strong>当课复习</strong><small>{lessonIsProse ? "本课古文全文" : lessonIsClassical ? "本课古诗全文" : "本课词语和生字"}</small></span>
           {mode === "lesson" && <Check className="practice-tab-check" size={16} aria-hidden="true" />}
         </button>
         <button className="history-mode" aria-pressed={mode === "history"} type="button" onClick={() => onSelectMode("history")}>
@@ -315,8 +322,8 @@ export function StudentView({
       ) : items.length === 0 ? (
         <div className="empty-card">
           <Check size={34} />
-          <h2>{mode === "history" ? stats.waitingReview > 0 ? "错题正在等待复测" : stats.historyTotal > 0 ? "本轮暂时没有复习题" : "前面还没有可复习的课" : isPoetryMode ? "这一课还没有古诗正文" : "这一课还没有可默写的词语"}</h2>
-          <p>{mode === "history" ? stats.waitingReview > 0 ? `错题会按 ${historyMistakeCooldownSteps.join(" / ")} 天阶梯间隔自动安排复练。` : stats.historyTotal > 0 ? "前面课次暂无到期错题或还未完整默写的题，可以继续学习新课。" : "选到后续课次后，就可以复习之前的题目。" : isPoetryMode ? "请让家长检查本课的古诗内容。" : "请选择其他课次。"}</p>
+          <h2>{mode === "history" ? stats.waitingReview > 0 ? "错题正在等待复测" : stats.historyTotal > 0 ? "本轮暂时没有复习题" : "前面还没有可复习的课" : isPoetryMode ? (isProseMode ? "这一课还没有古文正文" : "这一课还没有古诗正文") : "这一课还没有可默写的词语"}</h2>
+          <p>{mode === "history" ? stats.waitingReview > 0 ? `错题会按 ${historyMistakeCooldownSteps.join(" / ")} 天阶梯间隔自动安排复练。` : stats.historyTotal > 0 ? "前面课次暂无到期错题或还未完整默写的题，可以继续学习新课。" : "选到后续课次后，就可以复习之前的题目。" : isPoetryMode ? (isProseMode ? "请让家长检查本课的古文内容。" : "请让家长检查本课的古诗内容。") : "请选择其他课次。"}</p>
           {mode === "history" && stats.historyTotal > 0 ? (
             <button className="primary-button" type="button" onClick={onRestart}>重新出题</button>
           ) : null}
@@ -325,7 +332,7 @@ export function StudentView({
         <>
           <div className="practice-heading">
             <div className="practice-heading-row">
-              <h2>{phase === "reviewing" ? "点选写错的字" : isPoetryMode ? `古诗默写 · ${items.length} 篇` : `本轮默写 · ${items.length} 题`}</h2>
+              <h2>{phase === "reviewing" ? "点选写错的字" : isPoetryMode ? `${isProseMode ? "古文" : "古诗"}默写 · ${items.length} 篇` : `本轮默写 · ${items.length} 题`}</h2>
               <span className="phase-badge" aria-live="polite">
                 {phase === "reviewing" ? "自己批改" : isPoetryMode ? "正在默写" : `第 ${safeActiveItemIndex + 1} / ${items.length} 题`}
               </span>
@@ -423,7 +430,7 @@ export function StudentView({
             <div>
               {phase === "dictating" ? (
                 <>
-                  <strong>{finishArmed ? "确认要结束默写吗？" : isPoetryMode ? "题目、朝代、作者和全文都写好了吗？" : "所有题目都写好了吗？"}</strong>
+                  <strong>{finishArmed ? "确认要结束默写吗？" : isPoetryMode ? (isProseMode ? "题目和全文都写好了吗？" : "题目、朝代、作者和全文都写好了吗？") : "所有题目都写好了吗？"}</strong>
                   <span>{finishArmed ? "请再次点击橙色按钮；4 秒后自动取消" : "结束后显示完整答案"}</span>
                 </>
               ) : (

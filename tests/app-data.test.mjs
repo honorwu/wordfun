@@ -9,6 +9,7 @@ import { createCatalogService } from "../server/catalog.mjs";
 import { createAppServer } from "../server/index.mjs";
 import { defaultCatalogDatabasePath, getLessons, getState, learningSchemaSql, openLearningDatabase, saveState } from "../server/db.mjs";
 import { migrateLearningCatalogIds } from "../server/db/migrations.mjs";
+import { isClassicalLesson } from "../shared/domain/catalog.ts";
 import { charReviewKey } from "../shared/domain/characters.ts";
 import { generateCurrentLessonPractice, generatePoetryPractice, generateScreeningPractice, getScreeningQuestions } from "../shared/domain/practice.ts";
 import { isMasteredQuestion, isPendingQuestionMistake, isQuestionCoolingDown } from "../shared/domain/reviewPolicy.ts";
@@ -22,7 +23,7 @@ test("服务端出题保持所有课次原有的题词、拼音、目标字及�
     for (const lesson of lessons) {
       const progress = { grade: lesson.grade, lessonId: lesson.id };
       const state = { progress, charStats: {}, wordStats: {}, logs: [], wordIssues: [] };
-      const expected = lesson.lessonKind === "classical_poetry" ? generatePoetryPractice(lesson) : generateCurrentLessonPractice(lessons, state);
+      const expected = isClassicalLesson(lesson) ? generatePoetryPractice(lesson) : generateCurrentLessonPractice(lessons, state);
       assert.deepEqual(catalog.practice(progress, {}).items, expected, lesson.id);
     }
     for (const lesson of [lessons[0], lessons[Math.floor(lessons.length / 2)], lessons.at(-1)]) {

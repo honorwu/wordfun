@@ -65,7 +65,8 @@ export function CorrectionView({ items, onFinish }: { items: CorrectionItem[]; o
           const mistakeOrder = new Map(item.wrongChars.map((char, mistakeIndex) => [char, mistakeIndex + 1]));
           const isLongText = item.text.includes("\n") || hanLength(item.text) > 10;
           const isPoetry = item.wordId.startsWith("poem-");
-          const label = isPoetry ? "整首" : "整词";
+          const isProse = item.classicalKind === "prose";
+          const label = isPoetry ? (isProse ? "全文" : "整首") : "整词";
           const copyRepetitions = Math.min(maxCopyRepetitions, Math.max(2, item.mistakeCount + 1));
           const isHidden = hiddenIds.has(item.wordId);
           const charSlots = hanChars(item.text);
@@ -100,7 +101,7 @@ export function CorrectionView({ items, onFinish }: { items: CorrectionItem[]; o
               <div className="correction-pinyin">
                 <span>{isPoetry ? (isHidden ? "题目拼音" : "题目与正文拼音") : "拼音"}</span>
                 <p>{(isPoetry && isHidden ? item.pinyin.split("\n")[0] : item.pinyin).trim() || "暂无拼音"}</p>
-                {isPoetry && !isHidden ? <small>朝代、作者未标注拼音</small> : null}
+                {isPoetry && !isProse && !isHidden ? <small>朝代、作者未标注拼音</small> : null}
               </div>
               {isHidden ? (
                 <div className="correction-recall-box" aria-label="答案已遮住，请闭卷默写 1 遍">
@@ -113,7 +114,7 @@ export function CorrectionView({ items, onFinish }: { items: CorrectionItem[]; o
                       {charSlots.map((_, cellIndex) => <span key={cellIndex} />)}
                     </div>
                   )}
-                  <small>{isPoetry ? "请根据题目拼音闭卷默写整首，写完点击“核对答案”" : "请不看答案在本子上默写 1 遍（可点“听读音”），写完点击“核对答案”"}</small>
+                  <small>{isPoetry ? `请根据题目拼音闭卷默写${isProse ? "全文" : "整首"}，写完点击“核对答案”` : "请不看答案在本子上默写 1 遍（可点“听读音”），写完点击“核对答案”"}</small>
                 </div>
               ) : (
                 <div className="correction-word" aria-label={`错题：${item.text}；错字：${item.wrongChars.join("、")}`}>

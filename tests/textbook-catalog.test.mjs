@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { defaultCatalogDatabasePath, getLessons } from "../server/db.mjs";
 import { createCatalogService } from "../server/services/catalog.mjs";
+import { isClassicalLesson } from "../shared/domain/catalog.ts";
 import { buildBookCharacterIndex, characterMastery, groupCharacterMastery, learnedTextbookChars } from "../shared/domain/characterMastery.ts";
 import { hanChars } from "../shared/domain/characters.ts";
 import { generateCurrentLessonPractice, generatePoetryPractice, getScreeningQuestions, getScreeningTargetChars } from "../shared/domain/practice.ts";
@@ -44,7 +45,7 @@ test("新词库仅包含五册材料，课次、册末词和可用提示完整�
     assert.match(health.source_file, /难忘的泼水节/);
     assert.equal(health.source_row, JSON.parse(health.source_details).source_rows[0]);
     const targets = db.prepare("SELECT SUM(json_array_length(target_chars)) AS n FROM questions WHERE kind = 'supplement'").get();
-    assert.equal(targets.n, 1617);
+    assert.equal(targets.n, 1590);
     assert.equal(db.prepare("SELECT unit_index FROM lessons WHERE title = ?").get("一匹出色的马").unit_index, 2);
     assert.ok(db.prepare("SELECT 1 FROM lessons WHERE title = ?").get("曹冲称象"));
     assert.equal(db.prepare("PRAGMA foreign_key_check").get(), undefined);
@@ -188,11 +189,28 @@ test("重建词库时按课文语境注音，区分同字的不同读法和轻�
       ["夏日绝句", "死亦为鬼雄。", "sǐ yì wéi guǐ xióng"],
       ["凉州词", "欲饮琵琶马上催。", "yù yǐn pí pá mǎ shàng cuī"],
       ["雪梅", "梅雪争春未肯降，", "méi xuě zhēng chūn wèi kěn xiáng"],
+      ["忆江南", "江南好，风景旧曾谙。", "jiāng nán hǎo fēng jǐng jiù céng ān"],
+      ["滁州西涧", "野渡无人舟自横。", "yě dù wú rén zhōu zì héng"],
+      ["大林寺桃花", "长恨春归无觅处，", "cháng hèn chūn guī wú mì chù"],
+      ["司马光", "群儿戏于庭，一儿登瓮，足跌没水中。", "qún ér xì yú tíng yì ér dēng wèng zú diē mò shuǐ zhōng"],
+      ["守株待兔", "兔不可复得，而身为宋国笑。", "tù bù kě fù dé ér shēn wéi sòng guó xiào"],
+      ["精卫填海", "女娃游于东海，溺而不返，故为精卫，常衔西山之木石，以堙于东海。", "nǚ wá yóu yú dōng hǎi nì ér bù fǎn gù wéi jīng wèi cháng xián xī shān zhī mù shí yǐ yīn yú dōng hǎi"],
+      ["王戎不取道旁李", "人问之，答曰：“树在道边而多子，此必苦李。”", "rén wèn zhī dá yuē shù zài dào biān ér duō zǐ cǐ bì kǔ lǐ"],
     ]) {
       const poem = questions.find((word) => word.poem?.title === title).poem;
       assert.equal(poem.lines.find((line) => line.text === text)?.pinyin, pinyin, title);
     }
     assert.equal(questions.find((word) => word.poem?.title === "晓出净慈寺送林子方").poem.titlePinyin, "xiǎo chū jìng cí sì sòng lín zǐ fāng");
+    // 四篇古文均为 classical_prose 全文默写，不拆词语题
+    const proseLessons = getLessons(db).filter((lesson) => lesson.lessonKind === "classical_prose");
+    assert.deepEqual(proseLessons.map((lesson) => lesson.title), ["司马光", "守株待兔", "精卫填海", "王戎不取道旁李"]);
+    for (const lesson of proseLessons) {
+      assert.equal(lesson.directDictation, true);
+      assert.equal(lesson.dictationWords.length, 1);
+      assert.equal(lesson.dictationWords[0].poem?.kind, "prose");
+      assert.equal(lesson.dictationWords[0].poem?.author, undefined);
+      assert.equal(lesson.dictationWords[0].poem?.dynasty, undefined);
+    }
   } finally { db.close(); }
 });
 
@@ -349,7 +367,7 @@ test("全词库各课的标题和语境不显示本轮答案字，古诗包含�
   try {
     const lessons = getLessons(db);
     for (const lesson of lessons) {
-      const items = lesson.lessonKind === "classical_poetry"
+      const items = isClassicalLesson(lesson)
         ? generatePoetryPractice(lesson)
         : generateCurrentLessonPractice(lessons, { progress: { lessonId: lesson.id } });
       const words = items.map(({ word }) => word);
@@ -496,9 +514,14 @@ test("教材库里的已学字等于当课和历史可考的字词目标之并�
     const catalog = createCatalogService(db);
     const lessons = getLessons(db);
     const books = buildBookCharacterIndex(lessons);
-    for (const lesson of [lessons[0], lessons.find((row) => row.title === "颐和园"), lessons.find((row) => row.lessonKind === "classical_poetry")]) {
+    for (const lesson of [
+      lessons[0],
+      lessons.find((row) => row.title === "颐和园"),
+      lessons.find((row) => row.lessonKind === "classical_poetry"),
+      lessons.find((row) => row.lessonKind === "classical_prose"),
+    ]) {
       const progress = { grade: lesson.grade, lessonId: lesson.id };
-      const currentChars = lesson.lessonKind === "classical_poetry" ? [] : catalog.practice(progress, {}).items.flatMap((item) => item.word.chars);
+      const currentChars = isClassicalLesson(lesson) ? [] : catalog.practice(progress, {}).items.flatMap((item) => item.word.chars);
       const historyChars = getScreeningTargetChars(lessons, progress);
       assert.deepEqual(learnedTextbookChars(books, lesson), new Set([...historyChars, ...currentChars]), lesson.title);
     }

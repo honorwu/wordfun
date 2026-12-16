@@ -26,7 +26,7 @@ export const generatePoetryPractice = (lesson: Lesson): PracticeItem[] =>
   (lesson.dictationWords ?? []).map((word, index) => ({
     word,
     score: 1000 - index,
-    reasons: ["古诗全文默写"],
+    reasons: [lesson.lessonKind === "classical_prose" ? "古文全文默写" : "古诗全文默写"],
   }));
 
 const getScreeningLessons = (lessons: Lesson[], progress: Progress) => {

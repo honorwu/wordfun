@@ -120,6 +120,7 @@ export function useAppController() {
         mistakeReview,
         wrongChars: itemWrongChars,
         mistakeCount: (previous?.mistakes ?? 0) + 1,
+        ...(word.poem ? { classicalKind: word.poem.kind ?? "poetry" } : {}),
       }];
     });
     submitReview({

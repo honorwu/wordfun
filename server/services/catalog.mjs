@@ -1,4 +1,5 @@
 import { getLessons } from "../db/catalog.mjs";
+import { isClassicalLesson } from "../../shared/domain/catalog.ts";
 import {
   generateCurrentLessonPractice, generatePoetryPractice, generateScreeningPractice, getScreeningQuestions,
 } from "../../shared/domain/practice.ts";
@@ -45,7 +46,7 @@ export const createCatalogService = (db) => {
         return historyQuestionStatus(stat, carryover[word.id], now);
       });
       const items = mode === "history" ? generateScreeningPractice(lessons, state, historyRoundWordLimit, { carryover, now })
-        : lesson.lessonKind === "classical_poetry" ? generatePoetryPractice(lesson) : generateCurrentLessonPractice(lessons, state);
+        : isClassicalLesson(lesson) ? generatePoetryPractice(lesson) : generateCurrentLessonPractice(lessons, state);
       const termLessons = catalog().summaries.filter((entry) => entry.grade === lesson.grade && entry.unit === lesson.unit);
       return {
         lesson: { ...summarizeLesson(lesson), ...(mode === "lesson" && lesson.classicalTexts?.length ? { classicalTexts: lesson.classicalTexts } : {}) },

@@ -1,7 +1,7 @@
 import { NotebookPen, Printer } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DictationWord, LessonSummary, WordStat } from "../../../shared/types.ts";
-import { lessonOrder } from "../../../shared/domain/catalog.ts";
+import { isClassicalLesson, lessonOrder } from "../../../shared/domain/catalog.ts";
 import { isMasteredQuestion } from "../../../shared/domain/reviewPolicy.ts";
 import { lessonLabel } from "../../lib/lessonPresentation";
 import { MarkedQuestionText } from "./QuestionMasteryPanel";
@@ -68,7 +68,7 @@ export function MistakeNotebook({ carriedQuestions, scoredQuestions, selectedLes
             <tbody>
               {rows.map(({ question, lesson, mastered, carried }, index) => {
                 const wrongChars = carried ? undefined : wrongCharsById.get(question.id);
-                const poem = lesson.lessonKind === "classical_poetry";
+                const poem = isClassicalLesson(lesson);
                 return (
                   <tr key={question.id} className={index >= visibleCount ? "notebook-print-row" : undefined}>
                     <th scope="row" className="notebook-question">

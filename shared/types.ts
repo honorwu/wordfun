@@ -6,6 +6,7 @@ export interface ClassicalText {
   id: string;
   title: string;
   titlePinyin: string;
+  kind?: "poetry" | "prose";
   author?: string;
   dynasty?: string;
   lines: Array<{ text: string; pinyin: string }>;

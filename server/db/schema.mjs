@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS lessons (
   lesson_number REAL NOT NULL,
   sort_order INTEGER NOT NULL,
   title TEXT NOT NULL,
-  lesson_kind TEXT NOT NULL CHECK (lesson_kind IN ('regular', 'garden', 'classical_poetry')),
+  lesson_kind TEXT NOT NULL CHECK (lesson_kind IN ('regular', 'garden', 'classical_poetry', 'classical_prose')),
   source_file TEXT NOT NULL REFERENCES source_files(path) ON DELETE RESTRICT,
   UNIQUE (grade, term, section, lesson_number, title)
 );

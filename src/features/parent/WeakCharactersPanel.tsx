@@ -1,7 +1,7 @@
 import { Flame } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CharacterStat, DictationWord, LessonSummary } from "../../../shared/types.ts";
-import { lessonOrder } from "../../../shared/domain/catalog.ts";
+import { isVocabularyLesson, lessonOrder } from "../../../shared/domain/catalog.ts";
 import { isMasteredChar } from "../../../shared/domain/reviewPolicy.ts";
 import "./WeakCharactersPanel.css";
 
@@ -24,7 +24,7 @@ export function WeakCharactersPanel({ charStats, questions, lessons, selectedLes
 
     for (const question of questions) {
       const lesson = lessonsById.get(question.lessonId);
-      if (!lesson || lesson.lessonKind === "classical_poetry" || lessonOrder(lesson) > courseOrder) continue;
+      if (!lesson || !isVocabularyLesson(lesson) || lessonOrder(lesson) > courseOrder) continue;
       const missedChars = wrongCharsById.get(question.id);
       for (const char of new Set(Array.from(question.text))) {
         if (!charStats[char]?.mistakes) continue;

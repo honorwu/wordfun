@@ -1,7 +1,7 @@
 import { BookOpenCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { AppState, DictationWord, LessonSummary, QuestionCarryover } from "../../../shared/types.ts";
-import { lessonOrder } from "../../../shared/domain/catalog.ts";
+import { isVocabularyLesson, lessonOrder } from "../../../shared/domain/catalog.ts";
 import { hasQuestionAttempt, isMasteredChar, isQuestionCarryoverActive, questionLearningState } from "../../../shared/domain/reviewPolicy.ts";
 import { lessonLabel } from "../../lib/lessonPresentation";
 
@@ -55,7 +55,7 @@ export function QuestionMasteryPanel({ charStats, questions, lessons, progress, 
     const progressOrder = lessonOrder(progress);
     for (const question of questions) {
       const lesson = lessonsById.get(question.lessonId);
-      if (!lesson || lesson.lessonKind === "classical_poetry") continue;
+      if (!lesson || !isVocabularyLesson(lesson)) continue;
       const book = bookKey(lesson);
       bookMap.set(book, lesson);
       if (selectedBook !== "all" && selectedBook !== book) continue;
@@ -101,7 +101,7 @@ export function QuestionMasteryPanel({ charStats, questions, lessons, progress, 
       <div className="mastery-heading">
         <div>
           <div className="panel-heading"><BookOpenCheck size={20} aria-hidden="true" /><h2>字词掌握进度</h2></div>
-          <p>统计到当前课（含本课）。首次写对或错题连对 2 次即算掌握；刚写错的题会按自然日 2 / 5 / 10 天阶梯间隔复练。考察字按字去重，古诗按整篇另计。</p>
+          <p>统计到当前课（含本课）。首次写对或错题连对 2 次即算掌握；刚写错的题会按自然日 2 / 5 / 10 天阶梯间隔复练。考察字按字去重，古诗文按整篇另计。</p>
         </div>
         <label>教材范围
           <select value={selectedBook} onChange={(event) => {
